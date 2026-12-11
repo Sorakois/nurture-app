@@ -43,6 +43,21 @@ const POINT_WEIGHTS = {
     DEFAULT: 2                 // Fallback for any other approved action
 };
 
+// ============================================================================
+// SUGGESTION RATE LIMITS (Persisted in MongoDB — Survives Serverless Cold Starts)
+// ============================================================================
+const CONTRIBUTION_LIMITS = {
+    COOLDOWN_MS: 30 * 1000,      // 30 seconds between individual submissions
+    MAX_PENDING_PER_USER: 8,     // Max unreviewed pending items in the Discord queue
+    MAX_DAILY_PER_USER: 25       // Max total submissions per rolling 24-hour window
+};
+
+const isStaffExempt = (discordId) => {
+    const raw = process.env.ADMIN_DISCORD_IDS || '';
+    if (!raw || !discordId) return false;
+    return raw.split(',').map(s => s.trim()).includes(String(discordId));
+};
+
 // Remove strict Mongoose enum validation on Contribution.itemCategory so Coupon, SubpageTag & Lore categories never fail
 if (Contribution.schema && Contribution.schema.path('itemCategory')) {
     Contribution.schema.path('itemCategory').enumValues = [];
@@ -78,7 +93,7 @@ const MAX_GET_PER_MIN = 45;
 const MAX_POST_PER_MIN = 8;
 
 app.use('/api', (req, res, next) => {
-    if (req.path === '/interactions') return next(); // Never rate-limit Discord's official webhook server
+    if (req.path === '/interactions' || req.path === '/cron/sync-updates') return next();
     const forwarded = req.headers['x-forwarded-for'];
     const ip = forwarded ? String(forwarded).split(',')[0].trim() : (req.socket?.remoteAddress || 'unknown');
     const now = Date.now();
@@ -391,82 +406,200 @@ const findBestAppStoreMatch = (results, targetGame, allGames = []) => {
 // Non-blocking background sync for App Store major updates, icon changes, and duplicate-icon repair
 let isSyncingAppStore = false;
 const syncAppStoreUpdatesBackground = async (games) => {
-    if (isSyncingAppStore) return;
-    isSyncingAppStore = true;
+    // Extracts clean text and attached images from Steam BBCode patch notes
+const parseSteamAnnouncement = (rawContents = '') => {
+    const clanImgRegex = /\{STEAM_CLAN_IMAGE\}\/([^\s\[\]"'<>]+)/gi;
+    const attachedImages = [];
+    for (const match of rawContents.matchAll(clanImgRegex)) {
+        attachedImages.push(`https://clan.fastly.steamstatic.com/images/${match[1]}`);
+    }
 
-    try {
-        const TWENTY_FOUR_HOURS = 24 * 60 * 60 * 1000;
-        const now = Date.now();
+    const directImgRegex = /\[img\](https?:\/\/[^\[]+)\[\/img\]/gi;
+    for (const match of rawContents.matchAll(directImgRegex)) {
+        attachedImages.push(match[1].trim());
+    }
 
-        // Detect any games accidentally sharing the exact same non-placeholder banner_url
-        const bannerCounts = {};
-        games.forEach(g => {
-            if (g.banner_url && !g.banner_url.includes('placeholder')) {
-                bannerCounts[g.banner_url] = (bannerCounts[g.banner_url] || 0) + 1;
-            }
-        });
+    const cleanText = rawContents
+        .replace(/\[img\][\s\S]*?\[\/img\]/gi, '')
+        .replace(/\[url=([^\]]+)\]([\s\S]*?)\[\/url\]/gi, '$2 ($1)')
+        .replace(/\[\/?(?:b|i|u|h1|h2|h3|p|list|\*|quote|spoiler|strike|code|table|tr|th|td|previewyoutube[^\]]*)\]/gi, '')
+        .replace(/\n{3,}/g, '\n\n')
+        .trim();
 
-        const staleGames = games.filter(g => {
-            if (!g.name) return false;
-            // Skip PC-only games since they do not use the Apple App Store API
-            const gTags = Array.isArray(g.tags) ? g.tags : [];
-            if (gTags.includes('PC') && !gTags.includes('Mobile') && !gTags.includes('PC+Mobile')) {
-                return false;
-            }
-            const hasDuplicateIcon = g.banner_url && bannerCounts[g.banner_url] > 1;
-            if (hasDuplicateIcon) return true;
-            const lastChecked = g.app_store_checked_at ? new Date(g.app_store_checked_at).getTime() : 0;
-            return (now - lastChecked) > TWENTY_FOUR_HOURS;
-        }).slice(0, 1);
+    return {
+        cleanText: cleanText.substring(0, 2500),
+        updateBannerUrl: attachedImages[0] || null
+    };
+};
 
-        for (const g of staleGames) {
-            try {
-                // If searching base "The Seven Deadly Sins", include "Grand Cross" in query pool so Apple returns both
-                const searchTerm = normalizeGameTitle(g.name) === 'the seven deadly sins'
-                    ? 'The Seven Deadly Sins Grand Cross'
-                    : g.name;
+// Detects major Steam updates/events while filtering out tiny hotfix notes
+const isMajorSteamAnnouncement = (item) => {
+    if (!item || !item.title) return false;
+    const title = item.title.trim();
+    const combined = `${title} ${item.contents || ''}`;
+    const hotfixOnly = /\b(hotfix|small patch|minor fix|bug\s*fix(?:es)? only|maintenance notice|server maintenance)\b/i.test(title);
+    const majorKeywords = /\b(update|patch|version|v?\d+\.\d+|season|chapter|event|collab|expansion|anniversary|character|banner|major|release|roadmap)\b/i.test(combined);
+    if (hotfixOnly && !majorKeywords) return false;
+    return majorKeywords || (item.contents || '').length >= 300;
+};
 
-                const res = await axios.get(`https://itunes.apple.com/search?term=${encodeURIComponent(searchTerm)}&entity=software&limit=10`, { timeout: 2500 });
-                const updates = { app_store_checked_at: new Date().toISOString() };
-                let changedVisibleData = false;
+// Syncs one game against Apple App Store (Mobile/Cross-Platform) and/or Steam News API (PC/Cross-Platform)
+const syncSingleGameUpdate = async (g, allGames) => {
+    const gTags = Array.isArray(g.tags) ? g.tags : [];
+    const isPcOnly = gTags.includes('PC') && !gTags.includes('Mobile') && !gTags.includes('PC+Mobile');
+    const isMobileOnly = gTags.includes('Mobile') && !gTags.includes('PC') && !gTags.includes('PC+Mobile');
+    const nowIso = new Date().toISOString();
 
-                if (res.data.results && res.data.results.length > 0) {
-                    const appData = findBestAppStoreMatch(res.data.results, g, games);
-                    if (appData) {
-                        updates.app_store_track_id = appData.trackId;
+    const updates = { app_store_checked_at: nowIso };
+    let foundUpdate = false;
+    let bestUpdateMs = g.last_major_update_date ? new Date(g.last_major_update_date).getTime() : 0;
 
-                        const newIconUrl = (appData.artworkUrl512 || '').trim();
-                        const isCustomLocalBanner = g.banner_url && g.banner_url.startsWith('/Assets/') && !g.banner_url.includes('placeholder');
-                        if (newIconUrl && !isCustomLocalBanner && newIconUrl !== g.banner_url) {
-                            updates.banner_url = newIconUrl;
-                            g.banner_url = newIconUrl;
-                            changedVisibleData = true;
-                        }
+    // 1. Check Apple App Store for Mobile & PC+Mobile games
+    if (!isPcOnly && g.name) {
+        try {
+            const searchTerm = normalizeGameTitle(g.name) === 'the seven deadly sins'
+                ? 'The Seven Deadly Sins Grand Cross'
+                : g.name;
+            const res = await axios.get(`https://itunes.apple.com/search?term=${encodeURIComponent(searchTerm)}&entity=software&limit=8`, { timeout: 3000 });
+            const appData = findBestAppStoreMatch(res.data?.results || [], g, allGames);
 
-                        if (isMajorAppStoreUpdate(appData)) {
-                            if (g.last_major_update_date !== appData.currentVersionReleaseDate || g.latest_version !== appData.version) {
-                                changedVisibleData = true;
-                            }
-                            updates.last_major_update_date = appData.currentVersionReleaseDate;
-                            updates.latest_version = appData.version;
-                            updates.latest_patch_notes = appData.releaseNotes || 'No specific patch notes provided.';
-                            const shots = (Array.isArray(appData.screenshotUrls) && appData.screenshotUrls.length > 0)
-                                ? appData.screenshotUrls.slice(0, 5)
-                                : (Array.isArray(appData.ipadScreenshotUrls) ? appData.ipadScreenshotUrls.slice(0, 5) : []);
-                            if (shots.length > 0) updates.promo_images = shots;
-                        }
+            if (appData) {
+                updates.app_store_track_id = appData.trackId;
+                const newIconUrl = (appData.artworkUrl512 || '').trim();
+                const isCustomLocalBanner = g.banner_url && g.banner_url.startsWith('/Assets/') && !g.banner_url.includes('placeholder');
+                if (newIconUrl && !isCustomLocalBanner && newIconUrl !== g.banner_url) {
+                    updates.banner_url = newIconUrl;
+                }
+
+                const shots = (Array.isArray(appData.screenshotUrls) && appData.screenshotUrls.length > 0)
+                    ? appData.screenshotUrls.slice(0, 5)
+                    : (Array.isArray(appData.ipadScreenshotUrls) ? appData.ipadScreenshotUrls.slice(0, 5) : []);
+                if (shots.length > 0) updates.promo_images = shots;
+
+                if (isMajorAppStoreUpdate(appData)) {
+                    const releaseMs = new Date(appData.currentVersionReleaseDate).getTime();
+                    if (!isNaN(releaseMs) && releaseMs >= bestUpdateMs) {
+                        bestUpdateMs = releaseMs;
+                        updates.last_major_update_date = appData.currentVersionReleaseDate;
+                        updates.latest_version = appData.version;
+                        updates.latest_patch_notes = appData.releaseNotes || 'No specific patch notes provided.';
+                        foundUpdate = true;
                     }
                 }
-
-                await Game.collection.updateOne({ id: g.id }, { $set: updates });
-                if (changedVisibleData && typeof broadcastLiveEvent === 'function') {
-                    broadcastLiveEvent('game_updated', { gameId: g.id });
-                }
-            } catch (e) {}
-        }
-    } finally {
-        isSyncingAppStore = false;
+            }
+        } catch (e) {}
     }
+
+    // 2. Check Steam Official Community Announcements for PC & PC+Mobile games
+    if (!isMobileOnly && g.name) {
+        try {
+            let steamAppId = g.steam_app_id || null;
+            if (!steamAppId) {
+                const searchRes = await axios.get(`https://store.steampowered.com/api/storesearch/?term=${encodeURIComponent(g.name)}&l=english&cc=US`, { timeout: 3000 });
+                const items = searchRes.data?.items || [];
+                const targetNorm = normalizeGameTitle(g.name);
+                const exact = items.find(it => normalizeGameTitle(it.name) === targetNorm) ||
+                              items.find(it => normalizeGameTitle(it.name).startsWith(targetNorm));
+                if (exact && exact.id) {
+                    steamAppId = exact.id;
+                    updates.steam_app_id = steamAppId;
+                }
+            }
+
+            if (steamAppId) {
+                const newsRes = await axios.get(
+                    `https://api.steampowered.com/ISteamNews/GetNewsForApp/v2/?appid=${steamAppId}&count=5&maxlength=2500&feeds=steam_community_announcements`,
+                    { timeout: 3000 }
+                );
+                const newsItems = newsRes.data?.appnews?.newsitems || [];
+                const majorItem = newsItems.find(isMajorSteamAnnouncement);
+
+                if (majorItem && majorItem.date) {
+                    const newsMs = Number(majorItem.date) * 1000;
+                    if (newsMs > bestUpdateMs) {
+                        const parsed = parseSteamAnnouncement(majorItem.contents || '');
+                        const verMatch = majorItem.title.match(/\b(v?\d+\.\d+(?:\.\d+)?)\b/i);
+                        bestUpdateMs = newsMs;
+                        updates.last_major_update_date = new Date(newsMs).toISOString();
+                        updates.latest_version = verMatch ? verMatch[1].replace(/^v/i, '') : 'Patch';
+                        updates.latest_patch_notes = `${majorItem.title}\n\n${parsed.cleanText}`;
+                        if (parsed.updateBannerUrl) updates.update_banner_url = parsed.updateBannerUrl;
+                        foundUpdate = true;
+                    }
+                }
+            }
+        } catch (e) {}
+    }
+
+    await Game.collection.updateOne({ id: g.id }, { $set: updates });
+    return { id: g.id, updated: foundUpdate };
+};
+
+// Protected Cron Endpoint: Refreshes stale games in parallel batches (Apple App Store + Steam News)
+app.get('/api/cron/sync-updates', async (req, res) => {
+    const cronSecret = process.env.CRON_SECRET;
+    const authHeader = req.headers.authorization || '';
+    const provided = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : String(req.query.secret || '').trim();
+
+    if (cronSecret && provided !== cronSecret) {
+        return res.status(401).json({ error: 'Unauthorized cron trigger' });
+    }
+
+    try {
+        const SIX_HOURS = 6 * 60 * 60 * 1000;
+        const now = Date.now();
+        const batchSize = Math.min(20, Math.max(1, parseInt(req.query.limit) || 15));
+
+        const allGames = await Game.collection.find(
+            {},
+            {
+                projection: {
+                    id: 1, name: 1, tags: 1, banner_url: 1,
+                    app_store_track_id: 1, steam_app_id: 1,
+                    app_store_checked_at: 1, last_major_update_date: 1
+                }
+            }
+        ).toArray();
+
+        // Pick oldest-checked games first so every game rotates reliably every 6-12 hours
+        const staleGames = allGames
+            .filter(g => {
+                if (!g.name) return false;
+                const lastChecked = g.app_store_checked_at ? new Date(g.app_store_checked_at).getTime() : 0;
+                return (now - lastChecked) > SIX_HOURS;
+            })
+            .sort((a, b) => {
+                const aT = a.app_store_checked_at ? new Date(a.app_store_checked_at).getTime() : 0;
+                const bT = b.app_store_checked_at ? new Date(b.app_store_checked_at).getTime() : 0;
+                return aT - bT;
+            })
+            .slice(0, batchSize);
+
+        const results = [];
+        // Process in chunks of 5 concurrently to stay well under Vercel's 10s maxDuration
+        for (let i = 0; i < staleGames.length; i += 5) {
+            const chunk = staleGames.slice(i, i + 5);
+            const settled = await Promise.allSettled(chunk.map(g => syncSingleGameUpdate(g, allGames)));
+            settled.forEach(r => {
+                if (r.status === 'fulfilled') results.push(r.value);
+            });
+        }
+
+        if (results.length > 0) {
+            clearGameCache();
+        }
+
+        res.json({
+            success: true,
+            checked: results.length,
+            updatedCount: results.filter(r => r.updated).length,
+            remainingStale: Math.max(0, allGames.filter(g => !g.app_store_checked_at || (now - new Date(g.app_store_checked_at).getTime()) > SIX_HOURS).length - results.length)
+        });
+    } catch (err) {
+        console.error('Cron sync error:', err);
+        res.status(500).json({ error: 'Failed to sync updates' });
+    }
+});
 };
 
 // --- IP & DISCORD BAN ENFORCEMENT HELPER ---
@@ -983,31 +1116,46 @@ app.get('/api/games/search/:term', async (req, res) => {
     }
 });
 
-app.get('/api/history/:gameId/:identifier', async (req, res) => {
+// IMPORTANT: Static '/game/' route MUST come before '/:gameId/:identifier' so Express does not shadow it
+app.get('/api/history/game/:gameId', async (req, res) => {
     try {
-        const history = await Contribution.find({ 
-            gameId: req.params.gameId, 
-            targetIdentifier: req.params.identifier,
+        const gameId = decodeURIComponent(req.params.gameId).trim();
+        const history = await Contribution.collection.find({
+            gameId: gameId,
             status: 'approved'
-        }).sort({ createdAt: -1 }).lean();
-        
-        res.json(history);
+        }).sort({ submittedAt: -1, createdAt: -1, _id: -1 }).limit(15).toArray();
+
+        const formatted = history.map(h => ({
+            ...h,
+            date: h.submittedAt || h.createdAt || (h._id && typeof h._id.getTimestamp === 'function' ? h._id.getTimestamp() : new Date())
+        }));
+
+        res.setHeader('Cache-Control', 'public, s-maxage=30, stale-while-revalidate=120');
+        res.json(formatted);
     } catch (err) {
-        console.error("History fetch error:", err);
+        console.error("Game History fetch error:", err);
         res.status(500).json({ error: "Failed to fetch history" });
     }
 });
 
-app.get('/api/history/game/:gameId', async (req, res) => {
+app.get('/api/history/:gameId/:identifier', async (req, res) => {
     try {
-        const history = await Contribution.collection.find({ 
-            gameId: req.params.gameId,
+        const gameId = decodeURIComponent(req.params.gameId).trim();
+        const identifier = decodeURIComponent(req.params.identifier).trim();
+        const history = await Contribution.collection.find({
+            gameId: gameId,
+            targetIdentifier: identifier,
             status: 'approved'
-        }).sort({ createdAt: -1 }).limit(10).toArray();
-        
-        res.json(history);
+        }).sort({ submittedAt: -1, createdAt: -1, _id: -1 }).limit(20).toArray();
+
+        const formatted = history.map(h => ({
+            ...h,
+            date: h.submittedAt || h.createdAt || (h._id && typeof h._id.getTimestamp === 'function' ? h._id.getTimestamp() : new Date())
+        }));
+
+        res.json(formatted);
     } catch (err) {
-        console.error("Game History fetch error:", err);
+        console.error("History fetch error:", err);
         res.status(500).json({ error: "Failed to fetch history" });
     }
 });
@@ -1126,11 +1274,39 @@ app.post('/api/contribute', async (req, res) => {
             return res.status(403).json({ error: "Your account or IP address has been restricted from contributing." });
         }
 
-        // Anti-Spam / DoS Mitigation: 30-second cooldown
+        // Anti-Spam / Queue Flood Protection (Bypassed only for ADMIN_DISCORD_IDS)
         const now = Date.now();
-        if (user.lastActionTimestamp && (now - user.lastActionTimestamp.getTime()) < 30000) {
-            return res.status(429).json({ error: "You are doing that too fast. Please wait 30 seconds." });
+        if (!isStaffExempt(user.discordId)) {
+            if (user.lastActionTimestamp && (now - user.lastActionTimestamp.getTime()) < CONTRIBUTION_LIMITS.COOLDOWN_MS) {
+                const secsLeft = Math.ceil((CONTRIBUTION_LIMITS.COOLDOWN_MS - (now - user.lastActionTimestamp.getTime())) / 1000);
+                return res.status(429).json({ error: `Please wait ${secsLeft}s before submitting another suggestion.` });
+            }
+
+            const dayAgo = new Date(now - 24 * 60 * 60 * 1000);
+            const [pendingCount, dailyCount] = await Promise.all([
+                Contribution.collection.countDocuments({
+                    submitterDiscordId: user.discordId,
+                    status: 'pending'
+                }),
+                Contribution.collection.countDocuments({
+                    submitterDiscordId: user.discordId,
+                    $or: [{ submittedAt: { $gte: dayAgo } }, { createdAt: { $gte: dayAgo } }]
+                })
+            ]);
+
+            if (pendingCount >= CONTRIBUTION_LIMITS.MAX_PENDING_PER_USER) {
+                return res.status(429).json({
+                    error: `You currently have ${pendingCount} pending suggestions awaiting staff review. Please wait for some to be reviewed before submitting more.`
+                });
+            }
+
+            if (dailyCount >= CONTRIBUTION_LIMITS.MAX_DAILY_PER_USER) {
+                return res.status(429).json({
+                    error: `Daily suggestion limit reached (${CONTRIBUTION_LIMITS.MAX_DAILY_PER_USER} per 24 hours). Thank you for contributing — please try again tomorrow!`
+                });
+            }
         }
+
         user.lastActionTimestamp = new Date();
         await user.save();
 

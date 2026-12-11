@@ -1680,7 +1680,7 @@
             try {
                 const history = await window.fetchWithLocalCache(
                     `/api/history/game/${encodeURIComponent(gameId)}`,
-                    `nurture_cache_edits_${gameId}`,
+                    `nurture_cache_edits_v2_${gameId}`,
                     3 * 60 * 1000
                 );
                 if (!history || history.length === 0) {
@@ -1689,7 +1689,7 @@
                 }
 
                 content.innerHTML = history.map(h => {
-                    const date = new Date(h.createdAt || h.date || Date.now()).toLocaleDateString();
+                    const date = new Date(h.submittedAt || h.createdAt || h.date || Date.now()).toLocaleDateString();
                     const actionLabels = { CREATE: 'Added', EDIT: 'Updated', DELETE: 'Removed' };
                     const friendlyAction = actionLabels[h.actionType] || h.actionType || 'Updated';
                     const targetTitle = h.targetIdentifier || h.data?.title || h.data?.name || h.data?.code || h.itemCategory;

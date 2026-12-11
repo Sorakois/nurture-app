@@ -1,0 +1,15 @@
+name: Sync Nurture Game Updates
+
+on:
+  schedule:
+    - cron: '0 */6 * * *' # Runs every 6 hours
+  workflow_dispatch:       # Allows manual 1-click run from GitHub Actions tab
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Trigger Nurture Update Sync
+        run: |
+          curl -f -s -H "Authorization: Bearer ${{ secrets.CRON_SECRET }}" \
+            "https://nurture.how/api/cron/sync-updates?limit=20"
