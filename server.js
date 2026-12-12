@@ -150,6 +150,7 @@ const clearGameCache = (gameId = null) => {
     if (gameId) {
         memCache.delete(`game_${gameId}`);
         memCache.delete(`game_lb_${gameId}`);
+        memCache.delete(`game_seo_${gameId}`);
     }
 };
 
@@ -167,7 +168,7 @@ app.use((req, res, next) => {
 
 const CANONICAL_ORIGIN = 'https://nurture.how';
 
-const isCrawlerBot = (ua = '') => /Googlebot|Bingbot|Slurp|DuckDuckBot|Baiduspider|YandexBot|Applebot|OAI-SearchBot|PerplexityBot|Discordbot|Twitterbot|Slackbot|facebookexternalhit|LinkedInBot|WhatsApp|TelegramBot|embedly|Pinterest/i.test(ua);
+const isCrawlerBot = (ua = '') => /Googlebot|Google-InspectionTool|GoogleOther|Storebot-Google|AdsBot-Google|APIs-Google|Bingbot|Slurp|DuckDuckBot|Baiduspider|YandexBot|Applebot|OAI-SearchBot|PerplexityBot|Discordbot|Twitterbot|Slackbot|facebookexternalhit|LinkedInBot|WhatsApp|TelegramBot|embedly|Pinterest/i.test(ua);
 
 const safeJsonLd = (obj) => JSON.stringify(obj).replace(/</g, '\\u003c');
 
@@ -177,8 +178,8 @@ app.use(async (req, res, next) => {
     if (p === '/api/point-weights' || p === '/api/hero-media' || p === '/robots.txt' || p === '/auth/discord' || p === '/auth/logout') {
         return next();
     }
-    // Normal browsers opening /, /games/:id, or /profile/:id load data via cached API/localStorage—skip DB on HTML shell
-    if ((p === '/' || p.startsWith('/games/') || p.startsWith('/profile/')) && !isCrawlerBot(req.headers['user-agent'])) {
+    // Skip DB on / and /profile/:id for regular browsers (they load from localStorage/API)
+    if ((p === '/' || p.startsWith('/profile/')) && !isCrawlerBot(req.headers['user-agent'])) {
         return next();
     }
     if ((p === '/api/auth/me' || p === '/api/mailbox') && !req.cookies.nurture_session) {
@@ -723,156 +724,121 @@ const getGameItemFavoriteCounts = async (gameId) => {
     return counts;
 };
 
-app.get('/api/games/:id', async (req, res) => {
+// --- DYNAMIC SEO & OPEN GRAPH SSR ROUTE FOR GAME PAGES (UNIFIED FOR HUMANS & BOTS) ---
+app.get('/games/:id', async (req, res) => {
     try {
-        const gameId = decodeURIComponent(req.params.id).trim();
-        const game = await Game.collection.findOne({ id: gameId });
-        if (!game) return res.status(404).json({ error: 'Game not found' });
+        if (!cachedGameHtmlTemplate) {
+            cachedGameHtmlTemplate = fs.readFileSync(path.join(process.cwd(), 'public', 'game.html'), 'utf8');
+        }
+        let html = cachedGameHtmlTemplate;
+        const cleanId = decodeURIComponent(req.params.id.split('?')[0].split('#')[0]).trim();
+        const seoCacheKey = `game_seo_${cleanId}`;
 
-        await ensureDefaultMobileTag([game]);
-
-        const dbSetUpdates = {};
-
-        if (!game.new_player_video_id && game.new_player_guide) {
-            const extractedVid = extractYouTubeId(game.new_player_guide);
-            if (extractedVid) {
-                game.new_player_video_id = extractedVid;
-                dbSetUpdates.new_player_video_id = extractedVid;
-            }
+        // Lightweight projection cached 10 mins in RAM & 1 hour at Vercel Edge CDN
+        let game = getCached(seoCacheKey) || getCached(`game_${cleanId}`);
+        if (!game) {
+            game = await Game.collection.findOne(
+                { id: cleanId },
+                {
+                    projection: {
+                        _id: 0, id: 1, name: 1, developer: 1, overview_text: 1,
+                        banner_url: 1, tags: 1, ratings: 1, rating_counts: 1,
+                        'guides.title': 1, 'assets.title': 1, 'communities.title': 1,
+                        'lore.title': 1, 'mods.title': 1,
+                        'coupons.code': 1, 'coupons.rewards': 1, 'coupons.expiredAt': 1
+                    }
+                }
+            );
+            if (game) setCached(seoCacheKey, game, 600);
         }
 
-        // Move any legacy Lore items accidentally written to game.lores into game.lore
-        if (Array.isArray(game.lores) && game.lores.length > 0) {
-            const existingLore = Array.isArray(game.lore) ? game.lore : [];
-            game.lores.forEach(item => {
-                if (!existingLore.some(l => (l.url && l.url === item.url) || (l.title && l.title === item.title))) {
-                    existingLore.push(item);
+        const escMeta = (str) => (str || '').toString().replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
+        const canonicalUrl = `${CANONICAL_ORIGIN}/games/${encodeURIComponent(cleanId)}`;
+        const title = game ? `${escMeta(game.name)} Guides, Redeem Codes, Assets & Mods | Nurture` : 'Nurture | Game Hub';
+        const rawDesc = game && game.overview_text
+            ? `${game.name} community hub on Nurture: guides, calculators, active redeem codes, raw assets, lore, and mods. ${game.overview_text.replace(/\s+/g, ' ').trim()}`.substring(0, 160)
+            : 'Explore community-curated guides, active redeem codes, raw assets, lore, and mods on Nurture.';
+        const imageUrl = game?.banner_url || `${CANONICAL_ORIGIN}/Assets/nurture_icon.webp`;
+
+        let jsonLdTag = '';
+        if (game) {
+            const ratingsObj = (game.ratings?.overall && game.rating_counts?.total_reviews > 0) ? {
+                "aggregateRating": {
+                    "@type": "AggregateRating",
+                    "ratingValue": Number(game.ratings.overall),
+                    "ratingCount": Number(game.rating_counts.total_reviews),
+                    "bestRating": 5,
+                    "worstRating": 1
                 }
-            });
-            game.lore = existingLore;
-            dbSetUpdates.lore = existingLore;
+            } : {};
+
+            const schemaGraph = {
+                "@context": "https://schema.org",
+                "@graph": [
+                    {
+                        "@type": "VideoGame",
+                        "name": game.name,
+                        "url": canonicalUrl,
+                        "image": imageUrl,
+                        "description": rawDesc,
+                        "author": game.developer ? { "@type": "Organization", "name": game.developer } : undefined,
+                        "genre": Array.isArray(game.tags) ? game.tags.filter(t => !['PC', 'Mobile', 'PC+Mobile'].includes(t)) : undefined,
+                        "gamePlatform": Array.isArray(game.tags) ? game.tags.filter(t => ['PC', 'Mobile', 'PC+Mobile'].includes(t)) : ['Mobile'],
+                        ...ratingsObj
+                    },
+                    {
+                        "@type": "BreadcrumbList",
+                        "itemListElement": [
+                            { "@type": "ListItem", "position": 1, "name": "Nurture", "item": `${CANONICAL_ORIGIN}/` },
+                            { "@type": "ListItem", "position": 2, "name": game.name, "item": canonicalUrl }
+                        ]
+                    }
+                ]
+            };
+            jsonLdTag = `<script type="application/ld+json">${safeJsonLd(schemaGraph)}</script>`;
         }
 
-        // Reconcile approved CREATE contributions missing from the Game doc (skipping any later approved DELETE)
-        const approvedContribs = await Contribution.collection.find({
-            gameId: gameId,
-            status: 'approved',
-            actionType: { $in: ['CREATE', 'DELETE'] }
-        }).sort({ _id: 1 }).toArray();
+        html = html
+            .replace(/<title>.*?<\/title>/i, `<title>${title}</title>`)
+            .replace(/content="__META_DESC__"/g, `content="${escMeta(rawDesc)}"`)
+            .replace(/href="__CANONICAL_URL__"/g, `href="${canonicalUrl}"`)
+            .replace(/content="__OG_TITLE__"/g, `content="${title}"`)
+            .replace(/content="__OG_DESC__"/g, `content="${escMeta(rawDesc)}"`)
+            .replace(/content="__OG_IMAGE__"/g, `content="${escMeta(imageUrl)}"`)
+            .replace(/content="__OG_URL__"/g, `content="${canonicalUrl}"`)
+            .replace('<!-- __JSON_LD__ -->', jsonLdTag);
 
-        const getTimeMs = (doc) => {
-            const raw = doc.submittedAt || doc.createdAt;
-            if (raw) {
-                const ms = new Date(raw).getTime();
-                if (!isNaN(ms)) return ms;
-            }
-            return doc._id && typeof doc._id.getTimestamp === 'function' ? doc._id.getTimestamp().getTime() : 0;
-        };
+        // Pre-populate real crawlable text (client-side initPage() hydrates over it seamlessly)
+        if (game) {
+            const activeCoupons = (game.coupons || []).filter(c => !c.expiredAt).slice(0, 15);
+            const buildBotSection = (heading, arr) => {
+                if (!Array.isArray(arr) || arr.length === 0) return '';
+                const list = arr.slice(0, 25).map(it => `<li>${escMeta(it.title || it.name || it.code)}</li>`).join('');
+                return `<h3>${heading}</h3><ul>${list}</ul>`;
+            };
 
-        const deletedAtByKey = new Map();
-        approvedContribs.forEach(c => {
-            if (c.actionType === 'DELETE') {
-                const k = `${(c.itemCategory || '').toLowerCase()}::${(c.targetIdentifier || c.data?.title || c.data?.code || '').trim().toLowerCase()}`;
-                deletedAtByKey.set(k, Math.max(deletedAtByKey.get(k) || 0, getTimeMs(c)));
-            }
-        });
+            const ssrBody = `
+                <h2>${escMeta(game.name)} Overview</h2>
+                <p>${escMeta(game.overview_text || rawDesc)}</p>
+                ${activeCoupons.length > 0 ? `<h3>Active Redeem Codes</h3><ul>${activeCoupons.map(c => `<li>${escMeta(c.code)} — ${escMeta(c.rewards || '')}</li>`).join('')}</ul>` : ''}
+                ${buildBotSection('Guides & Tools', game.guides)}
+                ${buildBotSection('Raw Assets', game.assets)}
+                ${buildBotSection('Communities', game.communities)}
+                ${buildBotSection('Lore & Story Master', game.lore)}
+                ${buildBotSection('Mods', game.mods)}
+            `;
 
-        const catMap = {
-            guide: 'guides',
-            asset: 'assets',
-            community: 'communities',
-            lore: 'lore',
-            mod: 'mods',
-            coupon: 'coupons'
-        };
-
-        approvedContribs.forEach(c => {
-            if (c.actionType !== 'CREATE' || !c.data || typeof c.data !== 'object') return;
-            const rawCat = (c.itemCategory || '').trim();
-            const cTime = getTimeMs(c);
-            const delKey = `${rawCat.toLowerCase()}::${(c.targetIdentifier || c.data.title || c.data.code || '').trim().toLowerCase()}`;
-            if ((deletedAtByKey.get(delKey) || 0) >= cTime) return;
-
-            if (rawCat === 'SubpageTag' && c.data.tag) {
-                const secKey = (c.data.section || 'guides').toLowerCase();
-                const newTag = String(c.data.tag).trim();
-                if (!game.custom_subtags || typeof game.custom_subtags !== 'object') game.custom_subtags = {};
-                if (!Array.isArray(game.custom_subtags[secKey])) game.custom_subtags[secKey] = [];
-                if (!game.custom_subtags[secKey].some(t => t.toLowerCase() === newTag.toLowerCase())) {
-                    game.custom_subtags[secKey].push(newTag);
-                    dbSetUpdates.custom_subtags = game.custom_subtags;
-                }
-                return;
-            }
-
-            const isCoupon = rawCat.toLowerCase() === 'coupon' || Boolean(c.data.code);
-            const arrKey = isCoupon ? 'coupons' : catMap[rawCat.toLowerCase()];
-            if (!arrKey) return;
-
-            if (!Array.isArray(game[arrKey])) game[arrKey] = [];
-            const arr = game[arrKey];
-            const createdIso = new Date(cTime || Date.now()).toISOString();
-
-            if (isCoupon) {
-                const codeUpper = String(c.data.code || c.data.title || '').trim().toUpperCase();
-                if (codeUpper && !arr.some(existing => String(existing.code || '').toUpperCase() === codeUpper)) {
-                    arr.push({
-                        _id: c._id,
-                        code: codeUpper,
-                        rewards: c.data.rewards || c.data.url || 'In-game rewards',
-                        submitterUsername: c.submitterUsername,
-                        submitterDiscordId: c.submitterDiscordId,
-                        createdAt: createdIso
-                    });
-                    dbSetUpdates[arrKey] = arr;
-                }
-            } else {
-                const itemTitle = String(c.data.title || c.data.name || '').trim();
-                const itemUrl = String(c.data.url || c.data.download_url || '').trim();
-                const alreadyExists = arr.some(existing =>
-                    (existing._id && c._id && String(existing._id) === String(c._id)) ||
-                    (itemUrl && (existing.url === itemUrl || existing.download_url === itemUrl)) ||
-                    (itemTitle && (existing.title === itemTitle || existing.name === itemTitle))
-                );
-                if ((itemTitle || itemUrl) && !alreadyExists) {
-                    arr.push({
-                        ...c.data,
-                        _id: c._id,
-                        submitterUsername: c.submitterUsername,
-                        submitterDiscordId: c.submitterDiscordId,
-                        createdAt: createdIso
-                    });
-                    dbSetUpdates[arrKey] = arr;
-                }
-            }
-        });
-
-        const THIRTY_DAYS_MS = 30 * 24 * 60 * 60 * 1000;
-        const now = Date.now();
-        if (Array.isArray(game.coupons)) {
-            const filteredCoupons = game.coupons.filter(c => {
-                if (!c.expiredAt) return true;
-                const expMs = new Date(c.expiredAt).getTime();
-                return !isNaN(expMs) && (now - expMs) <= THIRTY_DAYS_MS;
-            });
-            if (filteredCoupons.length !== game.coupons.length) {
-                game.coupons = filteredCoupons;
-                dbSetUpdates.coupons = filteredCoupons;
-            }
+            html = html
+                .replace('<h1 class="game-title" id="gameTitle">Loading...</h1>', `<h1 class="game-title" id="gameTitle">${escMeta(game.name)}</h1>`)
+                .replace('<p class="game-dev" id="gameDev">-</p>', `<p class="game-dev" id="gameDev">${escMeta(game.developer || '')}</p>`)
+                .replace(/<div class="content-area" id="dynamicContent">[\s\S]*?<\/div>/, `<div class="content-area" id="dynamicContent">${ssrBody}</div>`);
         }
 
-        if (Object.keys(dbSetUpdates).length > 0) {
-            await Game.collection.updateOne({ id: gameId }, { $set: dbSetUpdates });
-            clearGameCache(gameId);
-        }
-
-        game.favoriteCounts = await getGameItemFavoriteCounts(gameId);
-
-        res.setHeader('Cache-Control', 'private, no-cache, no-store, must-revalidate');
-        res.json(game);
+        res.setHeader('Content-Type', 'text/html; charset=utf-8');
+        res.setHeader('Cache-Control', 'public, s-maxage=3600, stale-while-revalidate=86400');
+        res.send(html);
     } catch (err) {
-        console.error("Failed to fetch game:", err);
-        res.status(500).json({ error: "Database error" });
+        res.sendFile(path.join(process.cwd(), 'public', 'game.html'));
     }
 });
 
@@ -3186,7 +3152,7 @@ app.get('/profile/:id', async (req, res) => {
             .replace(/content="__OG_URL__"/g, `content="${canonicalUrl}"`);
 
         res.setHeader('Content-Type', 'text/html; charset=utf-8');
-        res.setHeader('Cache-Control', 'public, s-maxage=600, stale-while-revalidate=86400');
+        res.setHeader('Cache-Control', botVisit ? 'public, s-maxage=600, stale-while-revalidate=86400' : 'private, no-cache');
         res.send(html);
     } catch (err) {
         res.sendFile(path.join(process.cwd(), 'public', 'profile.html'));

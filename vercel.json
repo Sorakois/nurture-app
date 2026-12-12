@@ -46,7 +46,7 @@
         {
           "type": "header",
           "key": "user-agent",
-          "value": ".*(Googlebot|Bingbot|Slurp|DuckDuckBot|Baiduspider|YandexBot|Applebot|OAI-SearchBot|PerplexityBot|Discordbot|Twitterbot|Slackbot|facebookexternalhit).*"
+          "value": ".*(Googlebot|Google-InspectionTool|GoogleOther|Storebot-Google|Bingbot|Slurp|DuckDuckBot|Baiduspider|YandexBot|Applebot|OAI-SearchBot|PerplexityBot|Discordbot|Twitterbot|Slackbot|facebookexternalhit).*"
         }
       ],
       "dest": "/server.js"

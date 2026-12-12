@@ -10,10 +10,12 @@ const SITE_CHANGELOGS =
         date: "2026-12-11",
         title: "Better Visuals",
         changes: [
+            "[NEW] [UI] New ranking assets made by @quippiey on discord!",
             "[NEW] New 'Hero' area design with gifs",
             "[UI] Sleeker UI buttons for game selection below",
             "[NEW] A new side 'Quick-Jump' area to see favorited items and new edits",
-            "[NEW] Switched from catbox.moe to imgbb"
+            "[NEW] Switched from catbox.moe to imgbb",
+            "[NEW] Added a website tutorial",
         ]
     },
     {
