@@ -1479,7 +1479,16 @@ body.theme-contrast .floral-bg-layer {
     background: #000000 !important;
     display: none !important;
 }
+body.theme-light .card-badges-row {
+    border-top-color: rgba(104, 70, 198, 0.2) !important;
+}
 
+body.theme-contrast .card-star-pill,
+body.theme-contrast .card-info-pill {
+    background: #000000 !important;
+    color: #ffd147 !important;
+    border: 2px solid #ffd147 !important;
+}
 body.theme-contrast .grid-item,
 body.theme-contrast .leaderboard-sidebar,
 body.theme-contrast .subnav-sidebar,
