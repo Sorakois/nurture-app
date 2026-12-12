@@ -16,7 +16,7 @@
     <meta property="og:url" content="__OG_URL__">
     <meta name="twitter:card" content="summary">
 
-    <link rel="stylesheet" href="/Assets/common.css?v=4">
+    <link rel="stylesheet" href="/Assets/common.css?v=5">
     <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.2/gsap.min.js"></script>
 
     <style>
@@ -408,6 +408,174 @@
             word-break: break-word;
         }
 
+        /* === COLLAPSIBLE PROFILE SECTIONS === */
+        .section-collapse-btn {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 5px;
+            height: 30px;
+            padding: 0 10px;
+            border-radius: 10px 3px 10px 3px;
+            background: rgba(18, 12, 32, 0.85);
+            border: 1px solid rgba(168, 139, 250, 0.4);
+            color: #d0c2f7;
+            font-size: 0.76em;
+            font-weight: bold;
+            cursor: pointer;
+            flex-shrink: 0;
+            transition: background 0.16s ease, border-color 0.16s ease, color 0.16s ease;
+        }
+
+        .section-collapse-btn:hover {
+            border-color: #ffd147;
+            color: #ffffff;
+            background: rgba(68, 46, 122, 0.9);
+        }
+
+        .section-collapse-arrow {
+            display: inline-block;
+            transition: transform 0.2s ease;
+        }
+
+        .profile-section-collapsed .section-collapse-arrow {
+            transform: rotate(-90deg);
+        }
+
+        .profile-section-collapsed .module-header {
+            margin-bottom: 0 !important;
+            padding-bottom: 0 !important;
+            border-bottom: none !important;
+        }
+
+        .profile-section-collapsed .profile-section-body {
+            display: none !important;
+        }
+
+        /* === PER-GAME FRIEND CODE PILLS INSIDE MY GAMES === */
+        .my-game-card-shell {
+            display: flex;
+            flex-direction: column;
+            background: rgba(20, 16, 30, 0.85);
+            border: 1px solid rgba(157, 142, 199, 0.24);
+            border-radius: 16px 5px 16px 5px;
+            padding: 10px;
+            min-width: 0;
+            transition: transform 0.18s ease, border-color 0.18s ease, background 0.18s ease;
+        }
+
+        .my-game-card-shell:hover {
+            transform: translateY(-3px);
+            border-color: #f6c85f;
+            background: rgba(36, 28, 56, 0.95);
+        }
+
+        .my-game-card-link {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            text-align: center;
+            text-decoration: none;
+            color: #f4f0ff;
+            min-width: 0;
+        }
+
+        .my-game-card-link img {
+            width: 100%;
+            aspect-ratio: 1 / 1;
+            object-fit: cover;
+            border-radius: 12px 4px 12px 4px;
+            margin-bottom: 7px;
+        }
+
+        .friend-code-box {
+            margin-top: 8px;
+            padding-top: 7px;
+            border-top: 1px solid rgba(168, 139, 250, 0.2);
+            display: flex;
+            flex-direction: column;
+            gap: 5px;
+            width: 100%;
+        }
+
+        .friend-code-copy-btn {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 6px;
+            width: 100%;
+            padding: 5px 8px;
+            box-sizing: border-box;
+            border-radius: 9px 3px 9px 3px;
+            background: rgba(12, 8, 22, 0.9);
+            border: 1px solid rgba(255, 209, 71, 0.42);
+            color: #ffe89e;
+            font-size: 0.72em;
+            font-family: monospace;
+            font-weight: bold;
+            cursor: pointer;
+            text-align: left;
+            transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+        }
+
+        .friend-code-copy-btn:hover {
+            background: rgba(255, 209, 71, 0.18);
+            border-color: #ffd147;
+            color: #ffffff;
+        }
+
+        .friend-code-copy-btn.copied {
+            border-color: #5cd69a;
+            color: #5cd69a;
+        }
+
+        .friend-code-meta-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 4px;
+            font-size: 0.68em;
+            color: #b8a6e8;
+        }
+
+        .friend-code-server-tag {
+            background: rgba(168, 139, 250, 0.18);
+            border: 1px solid rgba(168, 139, 250, 0.35);
+            color: #e2d4ff;
+            padding: 1px 6px;
+            border-radius: 6px 2px 6px 2px;
+            font-weight: bold;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            max-width: 85px;
+        }
+
+        .friend-code-edit-link {
+            background: none;
+            border: 1px dashed rgba(168, 139, 250, 0.42);
+            color: #c4b5e8;
+            border-radius: 8px 2px 8px 2px;
+            padding: 3px 6px;
+            font-size: 0.7em;
+            font-weight: bold;
+            cursor: pointer;
+            transition: color 0.15s ease, border-color 0.15s ease;
+        }
+
+        .friend-code-edit-link:hover {
+            color: #ffd147;
+            border-color: #ffd147;
+        }
+
+        .canvas-blocked-notice {
+            padding: 16px;
+            text-align: center;
+            font-size: 0.8em;
+            color: #ffb3d1;
+            line-height: 1.45;
+        }
+
         /* Mobile Responsiveness (Mirrors game.html containment) */
         @media (max-width: 980px) {
             .canvas-module-card {
@@ -500,62 +668,93 @@
         </div>
 
         <!-- Full-Width Module: My Canvas / My Notebook -->
-        <section class="canvas-module-card" id="canvasModuleSection">
+        <section class="canvas-module-card" id="canvasModuleSection" data-section-key="canvas">
             <div class="module-header">
-                <div>
-                    <h2 class="module-title">My Canvas</h2>
-                    <div style="font-size: 0.82em; color: #a99ec7; margin-top: 3px;">
-                        Toggle any node ON to view its image or interactive embed, and drag the bottom-right corner to resize!
+                <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+                    <button type="button" class="section-collapse-btn" onclick="toggleProfileSection('canvas')" aria-expanded="true" title="Collapse or expand My Canvas">
+                        <span class="section-collapse-arrow">▾</span>
+                    </button>
+                    <div>
+                        <h2 class="module-title">My Canvas</h2>
+                        <div style="font-size: 0.8em; color: #a99ec7; margin-top: 2px;">
+                            Toggle any node ON to view its image or verified embed, and drag the bottom-right corner to resize.
+                        </div>
                     </div>
                 </div>
                 <div style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap;">
-                    <button type="button" class="btn-floral" onclick="toggleAllCanvasNodes(false)" style="height: 34px; padding: 0 12px; font-size: 0.78em;">Collapse All</button>
+                    <button type="button" class="btn-floral" onclick="toggleAllCanvasNodes(false)" style="height: 34px; padding: 0 12px; font-size: 0.78em;">Collapse Nodes</button>
                     <button type="button" class="btn-floral pollen" id="addCanvasNodeBtn" onclick="openAddCanvasNodeModal()" style="display: none; height: 36px; padding: 0 16px; font-size: 0.85em;">
                         + Add Node
                     </button>
                 </div>
             </div>
-            <div id="canvasWorkspace" class="canvas-nodes-workspace"></div>
+            <div class="profile-section-body">
+                <div id="canvasWorkspace" class="canvas-nodes-workspace"></div>
+            </div>
         </section>
 
-        <!-- Side-by-Side Modules: My Games (Left) & My Items (Right) -->
+        <!-- Side-by-Side Modules: My Games & Friend Codes (Left) + My Items (Right) -->
         <div class="profile-modules-grid">
-            <!-- Left Module: My Games -->
-            <section class="profile-module-card">
+            <!-- Left Module: My Games & Friend Codes -->
+            <section class="profile-module-card" id="myGamesSection" data-section-key="games">
                 <div class="module-header">
-                    <h2 class="module-title">My Games</h2>
-                    <span id="myGamesCountBadge" style="font-size: 0.8em; color: #a99ec7;">0 games</span>
+                    <div style="display:flex; align-items:center; gap:10px;">
+                        <button type="button" class="section-collapse-btn" onclick="toggleProfileSection('games')" aria-expanded="true" title="Collapse or expand My Games">
+                            <span class="section-collapse-arrow">▾</span>
+                        </button>
+                        <h2 class="module-title">My Games</h2>
+                    </div>
+                    <div style="display:flex; align-items:center; gap:8px;">
+                        <span id="myGamesCountBadge" style="font-size: 0.8em; color: #a99ec7;">0 games</span>
+                        <button type="button" id="addAnyFriendCodeBtn" class="btn-floral pollen" onclick="openFriendCodeModal()" style="display:none; min-height:30px; padding:4px 10px; font-size:0.74em;" title="Add a Friend Code / UID for any game">
+                            + UID
+                        </button>
+                    </div>
                 </div>
-                <div id="myGamesContainer" class="my-games-list"></div>
+                <div class="profile-section-body">
+                    <div id="myGamesContainer" class="my-games-list"></div>
+                </div>
             </section>
 
-            <!-- Right Module: My Items (Can sort/filter by game WITHOUT needing to favorite the game) -->
-            <section class="profile-module-card">
+            <!-- Right Module: My Items -->
+            <section class="profile-module-card" id="myItemsSection" data-section-key="items">
                 <div class="module-header">
-                    <h2 class="module-title" id="itemsHeaderTitle">My Items</h2>
+                    <div style="display:flex; align-items:center; gap:10px;">
+                        <button type="button" class="section-collapse-btn" onclick="toggleProfileSection('items')" aria-expanded="true" title="Collapse or expand My Items">
+                            <span class="section-collapse-arrow">▾</span>
+                        </button>
+                        <h2 class="module-title" id="itemsHeaderTitle">My Items</h2>
+                    </div>
                     <div class="view-mode-toggle">
                         <button type="button" class="view-mode-btn active" id="modeAllBtn" onclick="setItemsViewMode('ALL')">View ALL</button>
                         <button type="button" class="view-mode-btn" id="modeByGameBtn" onclick="setItemsViewMode('BY_GAME')">View items by game</button>
                     </div>
                 </div>
 
-                <!-- Dynamic Game Filter Pills (Populated from games that have favorited items) -->
-                <div id="itemGamePills" class="item-game-pills"></div>
-
-                <div id="itemsContainer" style="display: flex; flex-direction: column; gap: 10px;"></div>
+                <div class="profile-section-body">
+                    <div id="itemGamePills" class="item-game-pills"></div>
+                    <div id="itemsContainer" style="display: flex; flex-direction: column; gap: 10px;"></div>
+                </div>
             </section>
         </div>
 
-       <!-- Bottom Module: Approved Contributions (Below Favorited Modules) -->
-        <section class="profile-module-card">
+        <!-- Bottom Module: Approved Contributions -->
+        <section class="profile-module-card" id="contributionsSection" data-section-key="contributions">
             <div class="module-header">
-                <h2 class="module-title">✿ Approved Contributions</h2>
+                <div style="display:flex; align-items:center; gap:10px;">
+                    <button type="button" class="section-collapse-btn" onclick="toggleProfileSection('contributions')" aria-expanded="true" title="Collapse or expand Approved Contributions">
+                        <span class="section-collapse-arrow">▾</span>
+                    </button>
+                    <h2 class="module-title">✿ Approved Contributions</h2>
+                </div>
                 <div class="view-mode-toggle">
                     <button type="button" class="view-mode-btn active" id="contribRecentBtn" onclick="setContribSortMode('recent')">Recently Contributed</button>
                     <button type="button" class="view-mode-btn" id="contribMostBtn" onclick="setContribSortMode('most')">Most Contributed</button>
                 </div>
             </div>
-            <div id="contributionsContainer" style="display: flex; flex-direction: column; gap: 12px;"></div>
+            <div class="profile-section-body">
+                <div id="contributionsContainer" style="display: flex; flex-direction: column; gap: 12px;"></div>
+            </div>
         </section>
     </div>
 
@@ -584,6 +783,12 @@
                     <div style="font-size: 0.82em; color: #d0c2f7; font-weight: bold; margin-top: 4px;">Option B: Paste Direct Image URL</div>
                 </div>
 
+                <!-- Verified iFrame Domains Notice (Shown only when Embed is selected) -->
+                <div id="cnIframeHelpBox" style="display:none; background:rgba(17,13,25,0.78); border:1px solid rgba(255,209,71,0.38); border-radius:14px 4px 14px 4px; padding:10px 12px; font-size:0.78em; color:#d0c2f7; line-height:1.45;">
+                    <b style="color:#ffd147;">🔒 Verified Safe Embed Domains:</b><br>
+                    YouTube, Google Sheets/Docs/Drive, TierMaker, Enka.network, Fribbels, Prydwen, StarRailStation, Paimon.moe, WuWaTracker, BD2Pulse, Spotify & SoundCloud (HTTPS only).
+                </div>
+
                 <div class="req-field-row">
                     <input type="text" id="cnUrl" class="floral-input" placeholder="Paste Image URL or Embed URL (https://...)">
                     <span class="req-icon"></span>
@@ -607,7 +812,34 @@
         </div>
     </div>
 
-    <script src="/Assets/common.js?v=4"></script>
+    <!-- Edit / Add Per-Game Friend Code (UID) Modal -->
+    <div id="friendCodeModal" class="modal-overlay">
+        <div class="modal-window" style="max-width: 460px;">
+            <button class="modal-close" onclick="document.getElementById('friendCodeModal').classList.remove('active')">×</button>
+            <h2 class="modal-title">Game Friend Code / UID</h2>
+
+            <div class="modal-form-stack">
+                <div>
+                    <div style="font-size:0.78em; color:#a99ec7; margin-bottom:4px; font-weight:bold;">Game</div>
+                    <select id="fcGameSelect" class="floral-select"></select>
+                </div>
+                <div class="req-field-row">
+                    <input type="text" id="fcUidInput" class="floral-input" placeholder="UID / Friend Code (e.g. 600123456 or Player#1234)" maxlength="48">
+                    <span class="req-icon"></span>
+                </div>
+                <div style="display:flex; gap:10px;">
+                    <input type="text" id="fcServerInput" class="floral-input" placeholder="Server / Region (e.g. NA, EU, Asia, Global)" maxlength="28" style="flex:1;">
+                    <input type="text" id="fcIgnInput" class="floral-input" placeholder="In-Game Name (Optional)" maxlength="40" style="flex:1;">
+                </div>
+                <div style="display:flex; gap:10px; margin-top:4px;">
+                    <button type="button" class="btn-floral pollen" style="flex:2; padding:11px;" onclick="saveFriendCode()">Save Friend Code</button>
+                    <button type="button" id="fcRemoveBtn" class="btn-floral blossom" style="display:none; flex:1; padding:11px;" onclick="removeFriendCode()">Remove</button>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <script src="/Assets/common.js?v=5"></script>
     <script>
         const profileId = window.location.pathname.split('/').pop().split('?')[0].split('#')[0];
         let profileData = null;
@@ -647,7 +879,9 @@
                     </div>
                 `;
 
-                const gamesRes = await fetch('/api/games?limit=100');
+                // const gamesRes = await fetch('/api/games?limit=100');
+                userFriendCodes = profileData.friendCodes || {};
+                isProfileOwner = checkIsProfileOwner();
                 const gamesData = await window.fetchWithLocalCache('/api/games?limit=100', 'nurture_cache_all_games', 30 * 60 * 1000);
                 allGames = gamesData.games || [];
                 
@@ -685,26 +919,6 @@
                 document.getElementById('pageUsername').textContent = "User Not Found";
                 document.getElementById('itemsContainer').innerHTML = "<p style='color:#ff4d5e;'>Could not load this profile.</p>";
             }
-        }
-
-        function renderMyGames() {
-            const container = document.getElementById('myGamesContainer');
-            const badge = document.getElementById('myGamesCountBadge');
-            badge.textContent = `${myGames.length} game${myGames.length !== 1 ? 's' : ''}`;
-
-            if (myGames.length === 0) {
-                container.style.gridTemplateColumns = '1fr';
-                container.innerHTML = '<p style="color:#a99ec7; margin: 0;">No favorited games yet.</p>';
-                return;
-            }
-
-            container.style.gridTemplateColumns = 'repeat(2, minmax(0, 1fr))';
-            container.innerHTML = myGames.map(g => `
-                <a href="/games/${encodeURIComponent(g.id)}" class="my-game-card">
-                    <img src="${g.banner_url || '/Assets/placeholder.webp'}" alt="${escapeTxt(g.name)}" onerror="this.src='/Assets/placeholder.webp'">
-                    <div class="my-game-card-title">${escapeTxt(g.name)}</div>
-                </a>
-            `).join('');
         }
 
         function setItemsViewMode(mode) {
@@ -874,16 +1088,6 @@
         let isProfileOwner = false;
         let currentCanvasModalType = 'image';
 
-        function checkIsProfileOwner() {
-            try {
-                const session = JSON.parse(localStorage.getItem('nurture_user_session') || '{}');
-                if (session && session.discordId && profileData && session.discordId === profileData.discordId) {
-                    return true;
-                }
-            } catch (e) {}
-            return false;
-        }
-
         window.addEventListener('nurtureUserSynced', () => {
             if (profileData) {
                 isProfileOwner = checkIsProfileOwner();
@@ -891,6 +1095,7 @@
                 if (addBtn) addBtn.style.display = isProfileOwner ? 'inline-flex' : 'none';
                 renderCanvasNodes();
             }
+            renderMyGames();
         });
 
         function initCanvasWorkspace() {
@@ -899,75 +1104,6 @@
             const addBtn = document.getElementById('addCanvasNodeBtn');
             if (addBtn) addBtn.style.display = isProfileOwner ? 'inline-flex' : 'none';
             renderCanvasNodes();
-        }
-
-        function normalizeEmbedUrl(rawUrl, type) {
-            let trimmed = (rawUrl || '').trim();
-            // If user pasted raw <iframe src="..."> HTML, extract the src attribute
-            const iframeMatch = trimmed.match(/src=["']([^"']+)["']/i);
-            if (iframeMatch) trimmed = iframeMatch[1];
-
-            if (type === 'iframe') {
-                // Convert standard YouTube watch/short links into embeddable /embed/ URLs
-                const ytMatch = trimmed.match(/(?:youtu\.be\/|youtube\.com\/(?:watch\?.*v=|shorts\/))([a-zA-Z0-9_-]{11})/);
-                if (ytMatch) return `https://www.youtube-nocookie.com/embed/${ytMatch[1]}`;
-            }
-            return trimmed;
-        }
-
-        function renderCanvasNodes() {
-            const workspace = document.getElementById('canvasWorkspace');
-            if (!workspace) return;
-
-            if (canvasNodes.length === 0) {
-                workspace.innerHTML = `<p style="color:#a99ec7; margin: 0;">${isProfileOwner ? 'Your Canvas is empty! Click "+ Add Node" above to pin custom images, build cards, spreadsheets, or embeds.' : 'No canvas nodes added yet.'}</p>`;
-                return;
-            }
-
-            workspace.innerHTML = canvasNodes.map((node, idx) => {
-                const isOpen = activeCanvasNodeIds.has(node.id);
-                const w = Number(node.width) || 380;
-                const h = Number(node.height) || 300;
-                const safeTitle = escapeTxt(node.title || 'Untitled Node');
-                const safeUrl = escapeTxt(normalizeEmbedUrl(node.url, node.type));
-
-                let bodyHtml = '';
-                if (!isOpen) {
-                    bodyHtml = `
-                        <div class="canvas-node-sleeping">
-                            <span>Toggle switch ON to load ${node.type === 'iframe' ? 'interactive embed' : 'image'}</span>
-                            <span style="font-family:monospace; font-size:0.85em; color:#ffd147;">${w}×${h}</span>
-                        </div>
-                    `;
-                } else if (node.type === 'iframe') {
-                    bodyHtml = `
-                        <iframe src="${safeUrl}" loading="lazy" sandbox="allow-scripts allow-same-origin allow-popups allow-forms" referrerpolicy="no-referrer"></iframe>
-                        <div class="node-resize-handle" onpointerdown="startNodeResize(event, '${escapeTxt(node.id)}')" title="Drag to resize node"></div>
-                    `;
-                } else {
-                    bodyHtml = `
-                        <img src="${safeUrl}" alt="${safeTitle}" loading="lazy" onerror="this.src='/Assets/placeholder.webp'">
-                        <div class="node-resize-handle" onpointerdown="startNodeResize(event, '${escapeTxt(node.id)}')" title="Drag to resize node"></div>
-                    `;
-                }
-
-                return `
-                    <div class="canvas-node ${isOpen ? 'node-active' : 'node-collapsed'}" id="cnode_${escapeTxt(node.id)}" style="width:${w}px; height:${isOpen ? `${h}px` : 'auto'};">
-                        <div class="canvas-node-header">
-                            <input type="text" class="node-title-input" value="${safeTitle}" ${isProfileOwner ? '' : 'readonly'}
-                                title="${isProfileOwner ? 'Click to rename node' : safeTitle}"
-                                onchange="updateCanvasNodeTitle('${escapeTxt(node.id)}', this.value)"
-                                onkeydown="if(event.key==='Enter'){this.blur();}">
-                            <span class="node-type-pill">${node.type === 'iframe' ? 'iFrame' : 'Image'}</span>
-                            <input type="checkbox" class="floral-checkbox" ${isOpen ? 'checked' : ''} onchange="toggleCanvasNode('${escapeTxt(node.id)}', this.checked)" title="Toggle Node On/Off">
-                            ${isProfileOwner ? `<button type="button" class="node-delete-btn" onclick="deleteCanvasNode('${escapeTxt(node.id)}')" title="Delete Node">×</button>` : ''}
-                        </div>
-                        <div class="canvas-node-body">
-                            ${bodyHtml}
-                        </div>
-                    </div>
-                `;
-            }).join('');
         }
 
         function toggleCanvasNode(nodeId, isChecked) {
@@ -980,13 +1116,6 @@
             if (openAll) canvasNodes.forEach(n => activeCanvasNodeIds.add(n.id));
             else activeCanvasNodeIds.clear();
             renderCanvasNodes();
-        }
-
-        function syncCanvasToServer() {
-            if (!isProfileOwner) return;
-            if (typeof window.syncUserPreferences === 'function') {
-                window.syncUserPreferences({ canvasNodes });
-            }
         }
 
         function updateCanvasNodeTitle(nodeId, newTitle) {
@@ -1051,21 +1180,6 @@
             document.getElementById('addCanvasNodeModal').classList.add('active');
         }
 
-        function setCanvasModalType(type) {
-            currentCanvasModalType = type;
-            const imgBtn = document.getElementById('cnTypeImgBtn');
-            const iframeBtn = document.getElementById('cnTypeIframeBtn');
-            const uploadWrap = document.getElementById('cnImageUploadWrap');
-            const urlInput = document.getElementById('cnUrl');
-
-            imgBtn.classList.toggle('pollen', type === 'image');
-            iframeBtn.classList.toggle('pollen', type === 'iframe');
-            uploadWrap.style.display = type === 'image' ? 'flex' : 'none';
-            urlInput.placeholder = type === 'image'
-                ? 'Or paste direct Image URL (https://...)'
-                : 'Paste Embed URL or <iframe> code (Google Sheets, YouTube, TierMaker...)';
-        }
-
         function handleCanvasFileUpload(fileInput) {
             const file = fileInput.files && fileInput.files[0];
             if (!file) return;
@@ -1109,14 +1223,337 @@
             reader.readAsDataURL(file);
         }
 
+        let userFriendCodes = {};
+
+        // --- COLLAPSIBLE PROFILE SECTIONS (PERSISTED IN LOCALSTORAGE) ---
+        const PROFILE_COLLAPSE_KEY = 'nurture_profile_collapsed_sections';
+
+        function applyCollapsedProfileSections() {
+            let collapsed = [];
+            try { collapsed = JSON.parse(localStorage.getItem(PROFILE_COLLAPSE_KEY) || '[]'); } catch (e) {}
+            document.querySelectorAll('[data-section-key]').forEach(sec => {
+                const key = sec.getAttribute('data-section-key');
+                const isCollapsed = collapsed.includes(key);
+                sec.classList.toggle('profile-section-collapsed', isCollapsed);
+                const btn = sec.querySelector('.section-collapse-btn');
+                if (btn) btn.setAttribute('aria-expanded', String(!isCollapsed));
+            });
+        }
+
+        function toggleProfileSection(sectionKey) {
+            let collapsed = [];
+            try { collapsed = JSON.parse(localStorage.getItem(PROFILE_COLLAPSE_KEY) || '[]'); } catch (e) {}
+            if (collapsed.includes(sectionKey)) {
+                collapsed = collapsed.filter(k => k !== sectionKey);
+            } else {
+                collapsed.push(sectionKey);
+            }
+            localStorage.setItem(PROFILE_COLLAPSE_KEY, JSON.stringify(collapsed));
+            applyCollapsedProfileSections();
+        }
+
+        // --- PER-GAME FRIEND CODES (UID + SERVER + 1-CLICK COPY) ---
+        function copyFriendCode(uid, btnEl) {
+            if (!uid) return;
+            navigator.clipboard.writeText(uid).catch(() => {});
+            if (btnEl) {
+                const label = btnEl.querySelector('.fc-copy-icon');
+                btnEl.classList.add('copied');
+                if (label) label.textContent = '✓';
+                setTimeout(() => {
+                    btnEl.classList.remove('copied');
+                    if (label) label.textContent = '📋';
+                }, 1400);
+            }
+        }
+
+        function openFriendCodeModal(preselectGameId = null) {
+            if (!isProfileOwner) return;
+            const select = document.getElementById('fcGameSelect');
+            if (!select) return;
+
+            const sortedGames = [...allGames].sort((a, b) => {
+                const aStar = myGames.some(m => m.id === a.id) ? 1 : 0;
+                const bStar = myGames.some(m => m.id === b.id) ? 1 : 0;
+                if (aStar !== bStar) return bStar - aStar;
+                return (a.name || '').localeCompare(b.name || '');
+            });
+
+            select.innerHTML = sortedGames.map(g => `<option value="${escapeTxt(g.id)}">${escapeTxt(g.name)}</option>`).join('');
+
+            const populateFields = (gId) => {
+                const existing = userFriendCodes[gId];
+                document.getElementById('fcUidInput').value = existing?.uid || '';
+                document.getElementById('fcServerInput').value = existing?.server || '';
+                document.getElementById('fcIgnInput').value = existing?.ign || '';
+                const rmBtn = document.getElementById('fcRemoveBtn');
+                if (rmBtn) rmBtn.style.display = existing?.uid ? 'inline-flex' : 'none';
+            };
+
+            if (preselectGameId) select.value = preselectGameId;
+            else if (myGames.length > 0) select.value = myGames[0].id;
+
+            select.onchange = () => populateFields(select.value);
+            populateFields(select.value);
+            document.getElementById('friendCodeModal').classList.add('active');
+        }
+
+        function syncFriendCodesToServer() {
+            if (!isProfileOwner) return;
+            if (typeof window.invalidateLocalCache === 'function') {
+                window.invalidateLocalCache(`nurture_cache_profile_${profileId}`);
+            }
+            if (typeof window.syncUserPreferences === 'function') {
+                window.syncUserPreferences({ friendCodes: userFriendCodes });
+            }
+        }
+
+        function saveFriendCode() {
+            if (!isProfileOwner) return;
+            const gameId = document.getElementById('fcGameSelect').value;
+            const uid = document.getElementById('fcUidInput').value.trim();
+            const server = document.getElementById('fcServerInput').value.trim();
+            const ign = document.getElementById('fcIgnInput').value.trim();
+
+            if (!gameId || !uid) {
+                return window.showCustomAlert('Please choose a game and enter your UID / Friend Code.', 'Missing Friend Code');
+            }
+
+            userFriendCodes[gameId] = { uid, server, ign };
+            document.getElementById('friendCodeModal').classList.remove('active');
+            renderMyGames();
+            syncFriendCodesToServer();
+        }
+
+        function removeFriendCode() {
+            if (!isProfileOwner) return;
+            const gameId = document.getElementById('fcGameSelect').value;
+            if (gameId && userFriendCodes[gameId]) {
+                delete userFriendCodes[gameId];
+                document.getElementById('friendCodeModal').classList.remove('active');
+                renderMyGames();
+                syncFriendCodesToServer();
+            }
+        }
+
+        function renderMyGames() {
+            const container = document.getElementById('myGamesContainer');
+            const badge = document.getElementById('myGamesCountBadge');
+            const addUidBtn = document.getElementById('addAnyFriendCodeBtn');
+            if (addUidBtn) addUidBtn.style.display = isProfileOwner ? 'inline-flex' : 'none';
+
+            // Include both starred games and any game where the player added a Friend Code
+            const displayMap = new Map();
+            myGames.forEach(g => displayMap.set(g.id, g));
+            Object.keys(userFriendCodes || {}).forEach(gId => {
+                if (!displayMap.has(gId)) {
+                    const found = allGames.find(g => g.id === gId);
+                    if (found) displayMap.set(gId, found);
+                }
+            });
+
+            const combinedGames = Array.from(displayMap.values());
+            badge.textContent = `${combinedGames.length} game${combinedGames.length !== 1 ? 's' : ''}`;
+
+            if (combinedGames.length === 0) {
+                container.style.gridTemplateColumns = '1fr';
+                container.innerHTML = `<p style="color:#a99ec7; margin: 0;">No favorited games or friend codes yet.</p>`;
+                return;
+            }
+
+            container.style.gridTemplateColumns = 'repeat(2, minmax(0, 1fr))';
+            container.innerHTML = combinedGames.map(g => {
+                const fc = userFriendCodes[g.id];
+                let fcHtml = '';
+                if (fc && fc.uid) {
+                    fcHtml = `
+                        <div class="friend-code-box">
+                            <button type="button" class="friend-code-copy-btn" onclick="copyFriendCode('${escapeTxt(fc.uid)}', this)" title="Click to copy Friend Code / UID">
+                                <span style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${escapeTxt(fc.uid)}</span>
+                                <span class="fc-copy-icon">📋</span>
+                            </button>
+                            <div class="friend-code-meta-row">
+                                ${fc.server ? `<span class="friend-code-server-tag">${escapeTxt(fc.server)}</span>` : '<span></span>'}
+                                ${fc.ign ? `<span style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${escapeTxt(fc.ign)}</span>` : ''}
+                                ${isProfileOwner ? `<button type="button" class="friend-code-edit-link" onclick="openFriendCodeModal('${escapeTxt(g.id)}')" title="Edit Friend Code">✎</button>` : ''}
+                            </div>
+                        </div>
+                    `;
+                } else if (isProfileOwner) {
+                    fcHtml = `
+                        <div class="friend-code-box">
+                            <button type="button" class="friend-code-edit-link" style="width:100%;" onclick="openFriendCodeModal('${escapeTxt(g.id)}')">
+                                + Add Friend Code
+                            </button>
+                        </div>
+                    `;
+                }
+
+                return `
+                    <div class="my-game-card-shell">
+                        <a href="/games/${encodeURIComponent(g.id)}" class="my-game-card-link">
+                            <img src="${g.banner_url || '/Assets/placeholder.webp'}" alt="${escapeTxt(g.name)}" onerror="this.src='/Assets/placeholder.webp'">
+                            <div class="my-game-card-title">${escapeTxt(g.name)}</div>
+                        </a>
+                        ${fcHtml}
+                    </div>
+                `;
+            }).join('');
+        }
+
+        // --- HARDENED CANVAS IFRAME ALLOWLIST ---
+        const ALLOWED_IFRAME_HOSTS = new Set([
+            'youtube.com', 'www.youtube.com', 'www.youtube-nocookie.com', 'youtu.be',
+            'docs.google.com', 'drive.google.com',
+            'tiermaker.com', 'www.tiermaker.com',
+            'enka.network', 'fribbels.github.io', 'prydwen.gg', 'www.prydwen.gg',
+            'starrailstation.com', 'paimon.moe', 'wuwatracker.com', 'thebd2pulse.com',
+            'open.spotify.com', 'w.soundcloud.com'
+        ]);
+
+        function isVerifiedCanvasUrl(rawUrl, type) {
+            try {
+                const parsed = new URL(rawUrl);
+                if (parsed.protocol !== 'https:') return false;
+                if (type === 'iframe') {
+                    return ALLOWED_IFRAME_HOSTS.has(parsed.hostname.toLowerCase());
+                }
+                return true;
+            } catch (e) {
+                return false;
+            }
+        }
+
+        function checkIsProfileOwner() {
+            try {
+                const session = JSON.parse(localStorage.getItem('nurture_user_session') || '{}');
+                if (session && session.discordId && profileData && session.discordId === profileData.discordId) {
+                    return true;
+                }
+            } catch (e) {}
+            return false;
+        }
+
+        function normalizeEmbedUrl(rawUrl, type) {
+            let trimmed = (rawUrl || '').trim();
+            const iframeMatch = trimmed.match(/src=["']([^"']+)["']/i);
+            if (iframeMatch) trimmed = iframeMatch[1];
+
+            if (type === 'iframe') {
+                const ytMatch = trimmed.match(/(?:youtu\.be\/|youtube\.com\/(?:watch\?.*v=|shorts\/))([a-zA-Z0-9_-]{11})/);
+                if (ytMatch) return `https://www.youtube-nocookie.com/embed/${ytMatch[1]}`;
+            }
+            return trimmed;
+        }
+
+        function renderCanvasNodes() {
+            const workspace = document.getElementById('canvasWorkspace');
+            if (!workspace) return;
+
+            if (canvasNodes.length === 0) {
+                workspace.innerHTML = `<p style="color:#a99ec7; margin: 0;">${isProfileOwner ? 'Your Canvas is empty! Click "+ Add Node" above to pin custom images, build cards, spreadsheets, or verified embeds.' : 'No canvas nodes added yet.'}</p>`;
+                return;
+            }
+
+            workspace.innerHTML = canvasNodes.map(node => {
+                const isOpen = activeCanvasNodeIds.has(node.id);
+                const w = Number(node.width) || 380;
+                const h = Number(node.height) || 300;
+                const safeTitle = escapeTxt(node.title || 'Untitled Node');
+                const normalizedUrl = normalizeEmbedUrl(node.url, node.type);
+                const safeUrl = escapeTxt(normalizedUrl);
+                const urlAllowed = isVerifiedCanvasUrl(normalizedUrl, node.type);
+
+                let bodyHtml = '';
+                if (!isOpen) {
+                    bodyHtml = `
+                        <div class="canvas-node-sleeping">
+                            <span>Toggle switch ON to load ${node.type === 'iframe' ? 'verified embed' : 'image'}</span>
+                            <span style="font-family:monospace; font-size:0.85em; color:#ffd147;">${w}×${h}</span>
+                        </div>
+                    `;
+                } else if (!urlAllowed) {
+                    bodyHtml = `
+                        <div class="canvas-blocked-notice">
+                            🔒 This embed URL is not on the verified safe-domains allowlist and was blocked for visitor security.
+                        </div>
+                    `;
+                } else if (node.type === 'iframe') {
+                    // Explicitly omits allow-forms, allow-top-navigation, and allow-modals
+                    bodyHtml = `
+                        <iframe src="${safeUrl}" loading="lazy" sandbox="allow-scripts allow-same-origin allow-popups allow-presentation" referrerpolicy="no-referrer" allowfullscreen></iframe>
+                        <div class="node-resize-handle" onpointerdown="startNodeResize(event, '${escapeTxt(node.id)}')" title="Drag to resize node"></div>
+                    `;
+                } else {
+                    bodyHtml = `
+                        <img src="${safeUrl}" alt="${safeTitle}" loading="lazy" referrerpolicy="no-referrer" onerror="this.src='/Assets/placeholder.webp'">
+                        <div class="node-resize-handle" onpointerdown="startNodeResize(event, '${escapeTxt(node.id)}')" title="Drag to resize node"></div>
+                    `;
+                }
+
+                return `
+                    <div class="canvas-node ${isOpen ? 'node-active' : 'node-collapsed'}" id="cnode_${escapeTxt(node.id)}" style="width:${w}px; height:${isOpen ? `${h}px` : 'auto'};">
+                        <div class="canvas-node-header">
+                            <input type="text" class="node-title-input" value="${safeTitle}" ${isProfileOwner ? '' : 'readonly'}
+                                title="${isProfileOwner ? 'Click to rename node' : safeTitle}"
+                                onchange="updateCanvasNodeTitle('${escapeTxt(node.id)}', this.value)"
+                                onkeydown="if(event.key==='Enter'){this.blur();}">
+                            <span class="node-type-pill">${node.type === 'iframe' ? 'iFrame' : 'Image'}</span>
+                            <input type="checkbox" class="floral-checkbox" ${isOpen ? 'checked' : ''} onchange="toggleCanvasNode('${escapeTxt(node.id)}', this.checked)" title="Toggle Node On/Off">
+                            ${isProfileOwner ? `<button type="button" class="node-delete-btn" onclick="deleteCanvasNode('${escapeTxt(node.id)}')" title="Delete Node">×</button>` : ''}
+                        </div>
+                        <div class="canvas-node-body">
+                            ${bodyHtml}
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        function syncCanvasToServer() {
+            if (!isProfileOwner) return;
+            if (typeof window.invalidateLocalCache === 'function') {
+                window.invalidateLocalCache(`nurture_cache_profile_${profileId}`);
+            }
+            if (typeof window.syncUserPreferences === 'function') {
+                window.syncUserPreferences({ canvasNodes });
+            }
+        }
+
+        function setCanvasModalType(type) {
+            currentCanvasModalType = type;
+            const imgBtn = document.getElementById('cnTypeImgBtn');
+            const iframeBtn = document.getElementById('cnTypeIframeBtn');
+            const uploadWrap = document.getElementById('cnImageUploadWrap');
+            const iframeHelp = document.getElementById('cnIframeHelpBox');
+            const urlInput = document.getElementById('cnUrl');
+
+            imgBtn.classList.toggle('pollen', type === 'image');
+            iframeBtn.classList.toggle('pollen', type === 'iframe');
+            uploadWrap.style.display = type === 'image' ? 'flex' : 'none';
+            if (iframeHelp) iframeHelp.style.display = type === 'iframe' ? 'block' : 'none';
+            urlInput.placeholder = type === 'image'
+                ? 'Or paste direct HTTPS Image URL (https://...)'
+                : 'Paste verified HTTPS Embed URL (YouTube, Google Sheets, TierMaker...)';
+        }
+
         function createCanvasNode() {
             const title = document.getElementById('cnTitle').value.trim() || 'Untitled Node';
             const rawUrl = document.getElementById('cnUrl').value.trim();
             if (!rawUrl) {
-                return window.showCustomAlert('Please upload an image or enter a valid URL.', 'Missing URL');
+                return window.showCustomAlert('Please upload an image or enter a valid HTTPS URL.', 'Missing URL');
             }
 
             const cleanUrl = normalizeEmbedUrl(rawUrl, currentCanvasModalType);
+            if (!isVerifiedCanvasUrl(cleanUrl, currentCanvasModalType)) {
+                return window.showCustomAlert(
+                    currentCanvasModalType === 'iframe'
+                        ? 'For visitor security, embeds must use HTTPS from a verified domain (YouTube, Google Sheets/Docs, TierMaker, Enka, Fribbels, Prydwen, Spotify, SoundCloud, etc.).'
+                        : 'Image URLs must start with https://.',
+                    'Unverified Embed URL'
+                );
+            }
+
             const width = Math.min(1400, Math.max(220, parseInt(document.getElementById('cnWidth').value) || 380));
             const height = Math.min(1000, Math.max(180, parseInt(document.getElementById('cnHeight').value) || 300));
             const newId = 'node_' + Date.now();
@@ -1130,7 +1567,6 @@
                 height
             });
 
-            // Automatically toggle ON the newly created node so the owner can see and resize it immediately
             activeCanvasNodeIds.add(newId);
             document.getElementById('addCanvasNodeModal').classList.remove('active');
             renderCanvasNodes();
@@ -1138,6 +1574,7 @@
         }
 
         document.addEventListener('DOMContentLoaded', initProfilePage);
+        applyCollapsedProfileSections();
     </script>
 </body>
 </html>

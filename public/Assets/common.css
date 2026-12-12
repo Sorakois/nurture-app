@@ -1564,6 +1564,33 @@ body.theme-contrast .card-info-btn {
     box-shadow: none !important;
 }
 
+/* Profile Collapsible Toggles & Friend Code Pills Theme Support */
+body.theme-light .my-game-card-shell,
+body.theme-light .section-collapse-btn,
+body.theme-light .friend-code-copy-btn {
+    background: #f8f5ff !important;
+    color: #1c1236 !important;
+    border-color: rgba(104, 70, 198, 0.35) !important;
+}
+
+body.theme-light .my-game-card-link {
+    color: #231447 !important;
+}
+
+body.theme-light .friend-code-edit-link {
+    color: #5c3db3 !important;
+    border-color: rgba(104, 70, 198, 0.45) !important;
+}
+
+body.theme-contrast .my-game-card-shell,
+body.theme-contrast .section-collapse-btn,
+body.theme-contrast .friend-code-copy-btn,
+body.theme-contrast .friend-code-edit-link {
+    background: #000000 !important;
+    color: #ffd147 !important;
+    border: 2px solid #ffd147 !important;
+}
+
 /* 5. Skip to Main Content Link & Universal Keyboard Focus Ring */
 .skip-to-content-link {
     position: fixed;

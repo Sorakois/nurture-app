@@ -1962,16 +1962,66 @@ app.post('/api/user/sync', async (req, res) => {
             }
         }
 
-        // 5. User Profile Canvas / Notebook Nodes
+       // Strict HTTPS & Domain Allowlist for Public Profile Canvas Nodes
+        const ALLOWED_IFRAME_HOSTS = new Set([
+            'youtube.com', 'www.youtube.com', 'www.youtube-nocookie.com', 'youtu.be',
+            'docs.google.com', 'drive.google.com',
+            'tiermaker.com', 'www.tiermaker.com',
+            'enka.network', 'fribbels.github.io', 'prydwen.gg', 'www.prydwen.gg',
+            'starrailstation.com', 'paimon.moe', 'wuwatracker.com', 'thebd2pulse.com',
+            'open.spotify.com', 'w.soundcloud.com'
+        ]);
+
+        const isSafeCanvasUrl = (rawUrl, type) => {
+            try {
+                const parsed = new URL(rawUrl);
+                if (parsed.protocol !== 'https:') return false;
+                const host = parsed.hostname.toLowerCase();
+                if (type === 'iframe') {
+                    return ALLOWED_IFRAME_HOSTS.has(host);
+                }
+                // Images: allow any valid public HTTPS host (blocks javascript:, data:, localhost, private IPs)
+                if (/^(localhost|127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|0\.0\.0\.0|\[::1\])/.test(host)) {
+                    return false;
+                }
+                return true;
+            } catch (e) {
+                return false;
+            }
+        };
+
+        // 5. User Profile Canvas / Notebook Nodes (Hardened HTTPS + Allowlist)
         if (Array.isArray(req.body.canvasNodes)) {
-            updates.canvasNodes = req.body.canvasNodes.slice(0, 40).map(node => ({
-                id: validateInput.sanitizeString(String(node.id || Date.now())),
-                title: validateInput.sanitizeString(String(node.title || 'Untitled Node')).substring(0, 80),
-                type: node.type === 'iframe' ? 'iframe' : 'image',
-                url: validateInput.sanitizeString(String(node.url || '')).substring(0, 1200),
-                width: Math.min(1400, Math.max(220, parseInt(node.width) || 360)),
-                height: Math.min(1000, Math.max(180, parseInt(node.height) || 280))
-            })).filter(n => n.url);
+            updates.canvasNodes = req.body.canvasNodes.slice(0, 40).map(node => {
+                const type = node.type === 'iframe' ? 'iframe' : 'image';
+                const cleanUrl = validateInput.sanitizeString(String(node.url || '')).trim().substring(0, 1200);
+                if (!isSafeCanvasUrl(cleanUrl, type)) return null;
+                return {
+                    id: validateInput.sanitizeString(String(node.id || Date.now())).substring(0, 50),
+                    title: validateInput.sanitizeString(String(node.title || 'Untitled Node')).substring(0, 80),
+                    type,
+                    url: cleanUrl,
+                    width: Math.min(1400, Math.max(220, parseInt(node.width) || 360)),
+                    height: Math.min(1000, Math.max(180, parseInt(node.height) || 280))
+                };
+            }).filter(Boolean);
+        }
+
+        // 6. Per-Game Friend Codes / UIDs ({ [gameId]: { uid, server, ign } })
+        if (req.body.friendCodes && typeof req.body.friendCodes === 'object' && !Array.isArray(req.body.friendCodes)) {
+            const cleanCodes = {};
+            for (const [gId, entry] of Object.entries(req.body.friendCodes).slice(0, 100)) {
+                const cleanGameId = validateInput.sanitizeString(gId).replace(/[.$]/g, '').trim();
+                if (!cleanGameId || !entry || typeof entry !== 'object') continue;
+                const uid = validateInput.sanitizeString(String(entry.uid || '')).trim().substring(0, 48);
+                if (!uid) continue; // Omitting uid removes the friend code cleanly
+                cleanCodes[cleanGameId] = {
+                    uid,
+                    server: validateInput.sanitizeString(String(entry.server || '')).trim().substring(0, 28),
+                    ign: validateInput.sanitizeString(String(entry.ign || '')).trim().substring(0, 40)
+                };
+            }
+            updates.friendCodes = cleanCodes;
         }
 
         if (Object.keys(updates).length > 0) {
@@ -1991,14 +2041,17 @@ app.post('/api/user/sync', async (req, res) => {
     }
 });
 
-// --- DEVICE IMAGE UPLOAD ENDPOINT (CATBOX.MOE PRIMARY + FREEIMAGE.HOST FALLBACK) ---
+// --- PERMANENT DEVICE IMAGE UPLOAD ENDPOINT (IMGBB PRIMARY + CLOUDINARY FALLBACK) ---
 app.post('/api/upload-image', async (req, res) => {
     const token = req.cookies.nurture_session;
     if (!token) return res.status(401).json({ error: 'Must be signed in to upload images.' });
 
     try {
         const decoded = jwt.verify(token, process.env.JWT_SECRET, { algorithms: ['HS256'] });
-        const user = await User.collection.findOne({ _id: new mongoose.Types.ObjectId(decoded.userId) });
+        const user = await User.collection.findOne(
+            { _id: new mongoose.Types.ObjectId(decoded.userId) },
+            { projection: { isBanned: 1, bannedIps: 1 } }
+        );
         if (!user) return res.status(401).json({ error: 'User not found.' });
 
         const clientIp = getClientIp(req);
@@ -2011,73 +2064,87 @@ app.post('/api/upload-image', async (req, res) => {
             return res.status(400).json({ error: 'No image data provided.' });
         }
 
-        const matches = imageBase64.match(/^data:(image\/[a-zA-Z0-9+.-]+);base64,(.+)$/);
+        const matches = imageBase64.match(/^data:(image\/(?:png|jpeg|jpg|webp|gif));base64,(.+)$/i);
         if (!matches) {
-            return res.status(400).json({ error: 'Invalid image format.' });
+            return res.status(400).json({ error: 'Only PNG, JPG, WebP, and GIF images are allowed.' });
         }
 
-        const mimeType = matches[1];
         const base64Data = matches[2];
         const fileBuffer = Buffer.from(base64Data, 'base64');
-
         if (fileBuffer.length > 8 * 1024 * 1024) {
             return res.status(400).json({ error: 'Image must be under 8MB.' });
         }
 
-        const ext = (mimeType.split('/')[1] || 'webp').replace(/[^a-z0-9]/gi, '');
-        const safeFilename = (filename || `nurture_${Date.now()}.${ext}`).replace(/[^a-zA-Z0-9._-]/g, '_');
+        const safeName = (filename || `nurture_${Date.now()}`)
+            .replace(/\.[^/.]+$/, '')
+            .replace(/[^a-zA-Z0-9_-]/g, '_')
+            .substring(0, 60);
 
-        // 1. Primary Host: Catbox.moe (Permanent, fast, no API key required)
-        try {
-            const boundary = '----NurtureUploadBoundary' + crypto.randomBytes(8).toString('hex');
-            const pre = Buffer.from(
-                `--${boundary}\r\n` +
-                `Content-Disposition: form-data; name="reqtype"\r\n\r\nfileupload\r\n` +
-                `--${boundary}\r\n` +
-                `Content-Disposition: form-data; name="fileToUpload"; filename="${safeFilename}"\r\n` +
-                `Content-Type: ${mimeType}\r\n\r\n`,
-                'utf8'
-            );
-            const post = Buffer.from(`\r\n--${boundary}--\r\n`, 'utf8');
-            const multipartBody = Buffer.concat([pre, fileBuffer, post]);
+        // 1. Primary Permanent Host: ImgBB (No expiration parameter = permanent storage)
+        if (process.env.IMGBB_API_KEY) {
+            try {
+                const formParams = new URLSearchParams();
+                formParams.append('image', base64Data);
+                formParams.append('name', safeName);
 
-            const catboxRes = await axios.post('https://catbox.moe/user/api.php', multipartBody, {
-                headers: {
-                    'Content-Type': `multipart/form-data; boundary=${boundary}`,
-                    'Content-Length': multipartBody.length,
-                    'User-Agent': 'NurtureHub/1.0'
-                },
-                timeout: 12000
-            });
+                const imgbbRes = await axios.post(
+                    `https://api.imgbb.com/1/upload?key=${encodeURIComponent(process.env.IMGBB_API_KEY)}`,
+                    formParams.toString(),
+                    {
+                        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+                        timeout: 12000
+                    }
+                );
 
-            if (typeof catboxRes.data === 'string' && catboxRes.data.trim().startsWith('https://')) {
-                return res.json({ success: true, url: catboxRes.data.trim(), host: 'catbox' });
+                const hostedUrl = imgbbRes.data?.data?.url || imgbbRes.data?.data?.display_url;
+                if (hostedUrl) {
+                    return res.json({ success: true, url: hostedUrl, host: 'imgbb' });
+                }
+            } catch (imgbbErr) {
+                console.warn('ImgBB upload failed, trying Cloudinary fallback:', imgbbErr.message);
             }
-        } catch (catboxErr) {
-            console.warn('Catbox upload fallback triggered:', catboxErr.message);
         }
 
-        // 2. Automatic Fallback Host: Freeimage.host API
-        const formParams = new URLSearchParams();
-        formParams.append('key', process.env.FREEIMAGE_API_KEY || '6d207e02198a847aa98d0a2a901485a5');
-        formParams.append('action', 'upload');
-        formParams.append('source', base64Data);
-        formParams.append('format', 'json');
+        // 2. Automatic Permanent Fallback: Cloudinary Signed API (Auto-optimized WebP delivery)
+        if (process.env.CLOUDINARY_CLOUD_NAME && process.env.CLOUDINARY_API_KEY && process.env.CLOUDINARY_API_SECRET) {
+            try {
+                const timestamp = Math.floor(Date.now() / 1000);
+                const folder = 'nurture_canvas';
+                const sigPayload = `folder=${folder}&timestamp=${timestamp}${process.env.CLOUDINARY_API_SECRET}`;
+                const signature = crypto.createHash('sha1').update(sigPayload).digest('hex');
 
-        const freeImgRes = await axios.post('https://freeimage.host/api/1/upload', formParams.toString(), {
-            headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-            timeout: 12000
+                const cloudParams = new URLSearchParams();
+                cloudParams.append('file', imageBase64);
+                cloudParams.append('api_key', process.env.CLOUDINARY_API_KEY);
+                cloudParams.append('timestamp', String(timestamp));
+                cloudParams.append('folder', folder);
+                cloudParams.append('signature', signature);
+
+                const cloudRes = await axios.post(
+                    `https://api.cloudinary.com/v1_1/${encodeURIComponent(process.env.CLOUDINARY_CLOUD_NAME)}/image/upload`,
+                    cloudParams.toString(),
+                    {
+                        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+                        timeout: 12000
+                    }
+                );
+
+                const secureUrl = cloudRes.data?.secure_url;
+                if (secureUrl) {
+                    const optimizedUrl = secureUrl.replace('/upload/', '/upload/f_auto,q_auto/');
+                    return res.json({ success: true, url: optimizedUrl, host: 'cloudinary' });
+                }
+            } catch (cloudErr) {
+                console.warn('Cloudinary fallback failed:', cloudErr.message);
+            }
+        }
+
+        return res.status(503).json({
+            error: 'Image upload service is not configured yet. Add IMGBB_API_KEY (or Cloudinary keys) in Vercel Environment Variables, or paste a direct HTTPS image URL.'
         });
-
-        const hostedUrl = freeImgRes.data?.image?.url || freeImgRes.data?.image?.display_url;
-        if (hostedUrl) {
-            return res.json({ success: true, url: hostedUrl, host: 'freeimage' });
-        }
-
-        throw new Error('Image host did not return a valid URL.');
     } catch (err) {
         console.error('Image upload error:', err.message);
-        res.status(500).json({ error: 'Failed to upload image. Please try again or paste a direct image link.' });
+        res.status(500).json({ error: 'Failed to upload image. Please try again or paste a direct image URL.' });
     }
 });
 
@@ -2701,7 +2768,8 @@ app.get('/api/profile/:query', async (req, res) => {
             gamePoints: 1,
             starredGames: 1,
             starredSubItems: 1,
-            canvasNodes: 1
+            canvasNodes: 1,
+            friendCodes: 1
         };
 
         let user = await User.collection.findOne({ discordId: query }, { projection: userProjection });
@@ -2738,6 +2806,7 @@ app.get('/api/profile/:query', async (req, res) => {
             starredGames: user.starredGames || [],
             starredSubItems: user.starredSubItems || {},
             canvasNodes: user.canvasNodes || [],
+            friendCodes: user.friendCodes || {},
             contributions: contributions.map(c => ({
                 gameId: c.gameId,
                 gameName: gameMap[c.gameId]?.name || c.gameId,
