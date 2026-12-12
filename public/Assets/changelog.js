@@ -3,9 +3,20 @@
 // The first item (index 0) is natively displayed. Every older item is 
 // automatically pushed down into the "See older changelogs" archive.
 // =========================================================================
-const SITE_CHANGELOGS = [
+const SITE_CHANGELOGS = 
+[
     {
-        version: "v1.0.1",
+        version: "v1.0.3",
+        date: "2026-12-11",
+        title: "Better Visuals",
+        changes: [
+            "[NEW] New 'Hero' area design with gifs",
+            "[UI] Sleeker UI buttons for game selection below",
+            "[NEW] A new side 'Quick-Jump' area to see favorited items and new edits"
+        ]
+    },
+    {
+        version: "v1.0.2",
         date: "2026-11-08",
         title: "Better Colors/UI, 'My Canvas', NEW LORE SECTION (with STORY MASTER subsection!!!), Better Tagging, ",
         changes: [
