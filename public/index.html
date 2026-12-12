@@ -1783,15 +1783,6 @@
             <div class="video-container" id="modalVideoContainer" style="display:none;">
                 <iframe id="modalTrailer" src="" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe>
             </div>
-            <div id="modalNoVideoNotice" style="display:none; text-align:center; padding:18px; color:#a99ec7; font-size:0.88em; background:rgba(15,10,28,0.75); border:1px dashed rgba(168,139,250,0.3); border-radius:14px 4px 14px 4px; margin-bottom:12px;"></div>
-
-            <div class="promo-gallery-stage" id="modalPromoContainer">
-                <div class="promo-gallery-strip" id="modalPromoStrip"></div>
-            </div>
-
-            <div class="video-container" id="modalVideoContainer" style="display:none;">
-                <iframe id="modalTrailer" src="" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe>
-            </div>
             <div id="modalNoVideoNotice" style="display:none; text-align:center; padding:18px; color:#a99ec7; font-size:0.88em; background:rgba(15,10,28,0.75); border:1px dashed rgba(168,139,250,0.3); border-radius:14px 4px 14px 4px; margin-bottom:12px;">
                 No channel video linked yet. Click <b>Suggest Data & Tags</b> below to link the official YouTube channel!
             </div>
@@ -2370,6 +2361,52 @@
                     renderEventsAndNotes(liveData);
                 }
             } catch (e) {}
+        }
+
+        async function openGameEditsModal(gameId) {
+            const game = allGames.find(g => g.id === gameId);
+            if (!game) return;
+            document.getElementById('geGameName').textContent = game.name;
+            document.getElementById('gameEditsModal').classList.add('active');
+            
+            const content = document.getElementById('geContent');
+            content.innerHTML = '<p style="color:#a99ec7; text-align:center;">Loading recent edits...</p>';
+            
+            try {
+                const history = await window.fetchWithLocalCache(
+                    `/api/history/game/${encodeURIComponent(gameId)}`,
+                    `nurture_cache_edits_v2_${gameId}`,
+                    3 * 60 * 1000
+                );
+                if (!history || history.length === 0) {
+                    content.innerHTML = '<p style="color:#a99ec7; text-align:center;">No recent community edits found for this game yet.</p>';
+                    return;
+                }
+
+                content.innerHTML = history.map(h => {
+                    const date = new Date(h.submittedAt || h.createdAt || h.date || Date.now()).toLocaleDateString();
+                    const actionLabels = { CREATE: 'Added', EDIT: 'Updated', DELETE: 'Removed' };
+                    const friendlyAction = actionLabels[h.actionType] || h.actionType || 'Updated';
+                    const targetTitle = h.targetIdentifier || h.data?.title || h.data?.name || h.data?.code || h.itemCategory;
+                    const msg = h.data?.commitMessage || `${friendlyAction} ${targetTitle}`;
+                    const tabMap = { 'Guide': 'guides', 'Asset': 'assets', 'Community': 'communities', 'Lore': 'lore', 'LoreChapter': 'lore', 'LoreNode': 'lore', 'LoreEdge': 'lore', 'Mod': 'mods', 'Coupon': 'overview', 'Game': 'overview' };
+                    const tab = tabMap[h.itemCategory] || 'overview';
+                    const link = `/games/${encodeURIComponent(gameId)}?tab=${tab}`;
+
+                    return `
+                    <a href="${link}" class="floral-mail-card" style="display:block; text-decoration:none; color:white;">
+                        <div style="display:flex; justify-content:space-between; font-size:0.85em; color:#a99ec7; margin-bottom:8px; gap:8px; flex-wrap:wrap;">
+                            <div><strong style="color:#ffd147;">${escapeHtml(h.submitterUsername || 'Contributor')}</strong> • ${escapeHtml(friendlyAction)} in <b>${escapeHtml(h.itemCategory)}</b></div>
+                            <span>${date}</span>
+                        </div>
+                        <div style="font-weight:bold; color:#e2d4ff; font-size:0.95em; margin-bottom:4px;">${escapeHtml(targetTitle)}</div>
+                        <div style="color:#c4b5e8; font-size:0.88em; border-left: 2px solid #a88bfa; padding-left: 10px;">${escapeHtml(msg)}</div>
+                    </a>
+                    `;
+                }).join('');
+            } catch (e) {
+                content.innerHTML = '<p style="color:#ff5555; text-align:center;">Failed to load recent edits.</p>';
+            }
         }
 
         const searchInput = document.getElementById('searchInput');
@@ -3243,36 +3280,36 @@
             if (iconInput) iconInput.value = currentGameForModal.banner_url || '';
             if (iconPreview) iconPreview.src = currentGameForModal.banner_url || '/Assets/placeholder.webp';
             if (iconChoices) { iconChoices.style.display = 'none'; iconChoices.innerHTML = ''; }
+        }
 
-            async function fetchFreshIconForEditModal() {
-                if (!currentGameForModal || !currentGameForModal.id) return;
-                const btn = document.getElementById('editIconRefreshBtn');
-                const choicesBox = document.getElementById('editIconChoices');
-                if (btn) { btn.disabled = true; btn.textContent = '⏳ Fetching...'; }
-                try {
-                    const res = await fetch(`/api/games/${encodeURIComponent(currentGameForModal.id)}/icon-lookup`);
-                    const data = await res.json();
-                    const list = Array.isArray(data.candidates) ? data.candidates : [];
-                    if (list.length === 0) {
-                        window.showCustomAlert('Could not find a newer icon on Apple App Store or Steam. You can still paste a direct image URL.', 'No Store Icon Found');
-                    } else {
-                        document.getElementById('editIconUrl').value = list[0].url;
-                        document.getElementById('editIconPreview').src = list[0].url;
-                        if (choicesBox) {
-                            choicesBox.style.display = 'flex';
-                            choicesBox.innerHTML = list.map(c => `
-                                <button type="button" class="tag-pill" style="display:inline-flex; align-items:center; gap:6px;" onclick="document.getElementById('editIconUrl').value='${escapeHtml(c.url)}'; document.getElementById('editIconPreview').src='${escapeHtml(c.url)}';">
-                                    <img src="${escapeHtml(c.url)}" style="width:22px; height:22px; border-radius:5px; object-fit:cover;">
-                                    <span>${escapeHtml(c.source)}</span>
-                                </button>
-                            `).join('');
-                        }
+        async function fetchFreshIconForEditModal() {
+            if (!currentGameForModal || !currentGameForModal.id) return;
+            const btn = document.getElementById('editIconRefreshBtn');
+            const choicesBox = document.getElementById('editIconChoices');
+            if (btn) { btn.disabled = true; btn.textContent = '⏳ Fetching...'; }
+            try {
+                const res = await fetch(`/api/games/${encodeURIComponent(currentGameForModal.id)}/icon-lookup`);
+                const data = await res.json();
+                const list = Array.isArray(data.candidates) ? data.candidates : [];
+                if (list.length === 0) {
+                    window.showCustomAlert('Could not find a newer icon on Apple App Store or Steam. You can still paste a direct image URL.', 'No Store Icon Found');
+                } else {
+                    document.getElementById('editIconUrl').value = list[0].url;
+                    document.getElementById('editIconPreview').src = list[0].url;
+                    if (choicesBox) {
+                        choicesBox.style.display = 'flex';
+                        choicesBox.innerHTML = list.map(c => `
+                            <button type="button" class="tag-pill" style="display:inline-flex; align-items:center; gap:6px;" onclick="document.getElementById('editIconUrl').value='${escapeHtml(c.url)}'; document.getElementById('editIconPreview').src='${escapeHtml(c.url)}';">
+                                <img src="${escapeHtml(c.url)}" style="width:22px; height:22px; border-radius:5px; object-fit:cover;">
+                                <span>${escapeHtml(c.source)}</span>
+                            </button>
+                        `).join('');
                     }
-                } catch (e) {
-                    window.showCustomAlert('Failed to fetch store icons.', 'Lookup Error');
-                } finally {
-                    if (btn) { btn.disabled = false; btn.textContent = '🔄 Refresh Store Icon'; }
                 }
+            } catch (e) {
+                window.showCustomAlert('Failed to fetch store icons.', 'Lookup Error');
+            } finally {
+                if (btn) { btn.disabled = false; btn.textContent = '🔄 Refresh Store Icon'; }
             }
         }
 
