@@ -29,6 +29,28 @@
       },
       "dest": "/public/Assets/$1"
     },
+    {
+      "src": "/robots.txt",
+      "headers": {
+        "Cache-Control": "public, max-age=86400"
+      },
+      "dest": "/public/robots.txt"
+    },
+    {
+      "src": "/sitemap.xml",
+      "dest": "/server.js"
+    },
+    {
+      "src": "^/$",
+      "has": [
+        {
+          "type": "header",
+          "key": "user-agent",
+          "value": ".*(Googlebot|Bingbot|Slurp|DuckDuckBot|Baiduspider|YandexBot|Applebot|OAI-SearchBot|PerplexityBot|Discordbot|Twitterbot|Slackbot|facebookexternalhit).*"
+        }
+      ],
+      "dest": "/server.js"
+    },
     { "src": "/api/(.*)", "dest": "/server.js" },
     { "src": "/auth/(.*)", "dest": "/server.js" },
     {

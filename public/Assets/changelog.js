@@ -12,7 +12,8 @@ const SITE_CHANGELOGS =
         changes: [
             "[NEW] New 'Hero' area design with gifs",
             "[UI] Sleeker UI buttons for game selection below",
-            "[NEW] A new side 'Quick-Jump' area to see favorited items and new edits"
+            "[NEW] A new side 'Quick-Jump' area to see favorited items and new edits",
+            "[NEW] Switched from catbox.moe to imgbb"
         ]
     },
     {

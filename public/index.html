@@ -15,14 +15,35 @@
     </script>
     <script defer src="/_vercel/insights/script.js"></script>
 
-    <!-- Open Graph / Discord / Twitter Link Embed Preview -->
+    <!-- SEO, Canonical, Open Graph & Structured Data -->
+    <meta name="description" content="Nurture is the community-driven gaming library for vetted guides, calculators, active redeem codes, datamined raw assets, lore timelines, and mods.">
+    <meta name="robots" content="index, follow">
+    <link rel="canonical" href="https://nurture.how/">
     <meta name="theme-color" content="#9d8ec7">
     <meta property="og:site_name" content="Nurture">
     <meta property="og:type" content="website">
-    <meta property="og:title" content="Nurture | Meta, Guides, Redeem Codes, Assets & Communities">
-    <meta property="og:description" content="Community-driven gaming hub for guides, tools, active coupon codes, raw assets, and mods.">
+    <meta property="og:url" content="https://nurture.how/">
+    <meta property="og:title" content="Nurture | Game Guides, Redeem Codes, Assets, Lore & Mods">
+    <meta property="og:description" content="Community-driven gaming library for vetted guides, calculators, active coupon codes, datamined assets, and mods.">
     <meta property="og:image" content="https://nurture.how/Assets/nurture_icon.webp">
-    <meta name="twitter:card" content="summary">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="Nurture | Game Guides, Redeem Codes, Assets & Mods">
+    <meta name="twitter:description" content="Browse vetted community guides, active redeem codes, raw assets, and mods across PC and mobile games.">
+    <meta name="twitter:image" content="https://nurture.how/Assets/nurture_icon.webp">
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "WebSite",
+      "name": "Nurture",
+      "url": "https://nurture.how/",
+      "description": "Community-driven gaming hub for guides, calculators, active redeem codes, raw assets, lore timelines, and mods.",
+      "potentialAction": {
+        "@type": "SearchAction",
+        "target": "https://nurture.how/?q={search_term_string}",
+        "query-input": "required name=search_term_string"
+      }
+    }
+    </script>
 
     <style>
         .main-wrapper {
@@ -2168,7 +2189,7 @@
                     lbList.innerHTML = lbData.top10.map((u, i) => `
                         <div class="lb-row ${i < 3 ? `rank-${i+1}` : ''}" style="cursor:pointer;" onclick="openUserProfileModal('${u.discordId}')">
                             <div class="lb-rank-badge">#${i+1}</div>
-                            <img src="${u.avatar ? `https://cdn.discordapp.com/avatars/${u.discordId}/${u.avatar}.webp` : '/Assets/placeholder_pfp.webp'}" class="lb-avatar">
+                            ${window.renderRankedAvatarHtml(u.avatar ? `https://cdn.discordapp.com/avatars/${u.discordId}/${u.avatar}.webp` : '/Assets/placeholder_pfp.webp', i + 1, 'lb')}
                             <div class="lb-info"><div class="lb-name">${u.username}</div></div>
                             <div class="lb-score">${u.totalPoints} pts</div>
                         </div>
@@ -2180,7 +2201,7 @@
                         <div style="width: 100%; height: 1px; background: linear-gradient(90deg, transparent, rgba(157, 142, 199, 0.4), transparent); margin: 12px 0;"></div>
                         <div class="lb-row" style="border-color:#9d8ec7; margin-bottom: 0; cursor: pointer;" onclick="openUserProfileModal('${lbData.userRank.discordId}')">
                             <div class="lb-rank-badge">#${lbData.userRank.rank}</div>
-                            <img src="${lbData.userRank.avatar ? `https://cdn.discordapp.com/avatars/${lbData.userRank.discordId}/${lbData.userRank.avatar}.webp` : '/Assets/placeholder_pfp.webp'}" class="lb-avatar">
+                            ${window.renderRankedAvatarHtml(lbData.userRank.avatar ? `https://cdn.discordapp.com/avatars/${lbData.userRank.discordId}/${lbData.userRank.avatar}.webp` : '/Assets/placeholder_pfp.webp', lbData.userRank.rank, 'lb')}
                             <div class="lb-info"><div class="lb-name">You (${lbData.userRank.username})</div></div>
                             <div class="lb-score">${lbData.userRank.totalPoints} pts</div>
                         </div>`;
@@ -2203,6 +2224,8 @@
                     if (!silent || JSON.stringify(data.games) !== JSON.stringify(allGames)) {
                         allGames = data.games; 
                         updateGrid(allGames);
+                        const urlQuery = new URLSearchParams(window.location.search).get('q');
+                        if (urlQuery && searchInput) { searchInput.value = urlQuery; searchGames(urlQuery); }
                         updateHeroStats(allGames); renderQuickJumpRail();
                     }
                 }

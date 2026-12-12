@@ -165,16 +165,20 @@ app.use((req, res, next) => {
     express.urlencoded({ extended: true, limit: '10mb' })(req, res, next);
 });
 
-const isSocialCrawlerBot = (ua = '') => /Discordbot|Twitterbot|Slackbot|facebookexternalhit|LinkedInBot|WhatsApp|TelegramBot|embedly|Pinterest/i.test(ua);
+const CANONICAL_ORIGIN = 'https://nurture.how';
+
+const isCrawlerBot = (ua = '') => /Googlebot|Bingbot|Slurp|DuckDuckBot|Baiduspider|YandexBot|Applebot|OAI-SearchBot|PerplexityBot|Discordbot|Twitterbot|Slackbot|facebookexternalhit|LinkedInBot|WhatsApp|TelegramBot|embedly|Pinterest/i.test(ua);
+
+const safeJsonLd = (obj) => JSON.stringify(obj).replace(/</g, '\\u003c');
 
 // 5. Only connect to MongoDB when a route actually needs database access
 app.use(async (req, res, next) => {
     const p = req.path;
-    if (p === '/api/point-weights' || p === '/api/hero-media' || p === '/auth/discord' || p === '/auth/logout') {
+    if (p === '/api/point-weights' || p === '/api/hero-media' || p === '/robots.txt' || p === '/auth/discord' || p === '/auth/logout') {
         return next();
     }
-    // Normal browsers opening /games/:id or /profile/:id load data via cached API/localStorage—skip DB on HTML shell
-    if ((p.startsWith('/games/') || p.startsWith('/profile/')) && !isSocialCrawlerBot(req.headers['user-agent'])) {
+    // Normal browsers opening /, /games/:id, or /profile/:id load data via cached API/localStorage—skip DB on HTML shell
+    if ((p === '/' || p.startsWith('/games/') || p.startsWith('/profile/')) && !isCrawlerBot(req.headers['user-agent'])) {
         return next();
     }
     if ((p === '/api/auth/me' || p === '/api/mailbox') && !req.cookies.nurture_session) {
@@ -2939,36 +2943,194 @@ app.get('/api/suggest/lookup', async (req, res) => {
     }
 });
 
-// --- DYNAMIC OPEN GRAPH EMBED ROUTE FOR GAME PAGES ---
+// --- DYNAMIC XML SITEMAP (CACHED 1 HR IN RAM & AT VERCEL EDGE CDN) ---
+app.get('/sitemap.xml', async (req, res) => {
+    try {
+        let xml = getCached('sitemap_xml');
+        if (!xml) {
+            const games = await Game.collection.find(
+                {},
+                { projection: { _id: 0, id: 1, last_edited_at: 1, last_major_update_date: 1, createdAt: 1 } }
+            ).toArray();
+
+            const today = new Date().toISOString().split('T')[0];
+            const escXml = (s) => String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+
+            const urlEntries = [
+                `  <url>\n    <loc>${CANONICAL_ORIGIN}/</loc>\n    <lastmod>${today}</lastmod>\n    <changefreq>daily</changefreq>\n    <priority>1.0</priority>\n  </url>`
+            ];
+
+            games.forEach(g => {
+                if (!g.id) return;
+                const rawDate = g.last_edited_at || g.last_major_update_date || g.createdAt;
+                const parsed = rawDate ? new Date(rawDate) : null;
+                const lastmod = (parsed && !isNaN(parsed.getTime())) ? parsed.toISOString().split('T')[0] : today;
+                urlEntries.push(
+                    `  <url>\n    <loc>${CANONICAL_ORIGIN}/games/${escXml(encodeURIComponent(g.id))}</loc>\n    <lastmod>${lastmod}</lastmod>\n    <changefreq>weekly</changefreq>\n    <priority>0.85</priority>\n  </url>`
+                );
+            });
+
+            xml = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urlEntries.join('\n')}\n</urlset>`;
+            setCached('sitemap_xml', xml, 3600);
+        }
+
+        res.setHeader('Content-Type', 'application/xml; charset=utf-8');
+        res.setHeader('Cache-Control', 'public, s-maxage=3600, stale-while-revalidate=86400');
+        res.send(xml);
+    } catch (err) {
+        console.error('Sitemap generation error:', err);
+        res.status(500).send('Failed to generate sitemap');
+    }
+});
+
 // Cache HTML templates in memory once so fs.readFileSync never blocks requests
+let cachedIndexHtmlTemplate = null;
 let cachedGameHtmlTemplate = null;
 let cachedProfileHtmlTemplate = null;
 
+// --- HOMEPAGE BOT SSR (INJECTS CRAWLABLE GAME DIRECTORY LINKS + ITEMLIST JSON-LD) ---
+app.get('/', async (req, res) => {
+    try {
+        if (!cachedIndexHtmlTemplate) {
+            cachedIndexHtmlTemplate = fs.readFileSync(path.join(process.cwd(), 'public', 'index.html'), 'utf8');
+        }
+        let html = cachedIndexHtmlTemplate;
+
+        if (isCrawlerBot(req.headers['user-agent'])) {
+            const games = await Game.collection.find(
+                {},
+                { projection: { _id: 0, id: 1, name: 1, developer: 1, tags: 1 } }
+            ).sort({ name: 1 }).toArray();
+
+            const esc = (str) => (str || '').toString().replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
+
+            const crawlableLinks = games
+                .filter(g => g.id && g.name)
+                .map(g => `<a href="/games/${encodeURIComponent(g.id)}" class="grid-item"><div class="grid-item-title">${esc(g.name)}</div>${g.developer ? `<div class="grid-item-dev">${esc(g.developer)}</div>` : ''}</a>`)
+                .join('');
+
+            const itemListLd = {
+                "@context": "https://schema.org",
+                "@type": "ItemList",
+                "name": "Nurture Game Library",
+                "numberOfItems": games.length,
+                "itemListElement": games.filter(g => g.id && g.name).slice(0, 100).map((g, idx) => ({
+                    "@type": "ListItem",
+                    "position": idx + 1,
+                    "name": g.name,
+                    "url": `${CANONICAL_ORIGIN}/games/${encodeURIComponent(g.id)}`
+                }))
+            };
+
+            html = html
+                .replace('<div class="grid-container" id="gameGrid" style="padding: 0;"></div>', `<div class="grid-container" id="gameGrid" style="padding: 0;">${crawlableLinks}</div>`)
+                .replace('</head>', `<script type="application/ld+json">${safeJsonLd(itemListLd)}</script>\n</head>`);
+        }
+
+        res.setHeader('Content-Type', 'text/html; charset=utf-8');
+        res.setHeader('Cache-Control', 'public, s-maxage=600, stale-while-revalidate=86400');
+        res.send(html);
+    } catch (err) {
+        res.sendFile(path.join(process.cwd(), 'public', 'index.html'));
+    }
+});
+
+// --- DYNAMIC SEO & OPEN GRAPH SSR ROUTE FOR GAME PAGES ---
 app.get('/games/:id', async (req, res) => {
     try {
         if (!cachedGameHtmlTemplate) {
             cachedGameHtmlTemplate = fs.readFileSync(path.join(process.cwd(), 'public', 'game.html'), 'utf8');
         }
         let html = cachedGameHtmlTemplate;
-        const cleanId = req.params.id.split('?')[0].split('#')[0];
+        const cleanId = decodeURIComponent(req.params.id.split('?')[0].split('#')[0]).trim();
+        const botVisit = isCrawlerBot(req.headers['user-agent']);
 
-        // Only query MongoDB if a social preview bot is scraping Open Graph tags (or if the game is already in RAM cache)
-        const game = getCached(`game_${cleanId}`) || (isSocialCrawlerBot(req.headers['user-agent']) ? await Game.collection.findOne({ id: cleanId }) : null);
+        // Only query MongoDB if a crawler is visiting (or if the game is already in RAM cache)
+        const game = getCached(`game_${cleanId}`) || (botVisit ? await Game.collection.findOne({ id: cleanId }) : null);
 
         const escMeta = (str) => (str || '').toString().replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
-        const title = game ? `Nurture | ${escMeta(game.name)} — Guides, Codes, Assets & Mods` : "Nurture | Game Hub";
-        const rawDesc = game && game.overview_text 
-            ? game.overview_text.replace(/\s+/g, ' ').trim().substring(0, 195) + '...'
-            : `Explore community-curated guides, active redeem codes, raw assets, and mods on Nurture.`;
-        
+        const canonicalUrl = `${CANONICAL_ORIGIN}/games/${encodeURIComponent(cleanId)}`;
+        const title = game ? `${escMeta(game.name)} Guides, Redeem Codes, Assets & Mods | Nurture` : 'Nurture | Game Hub';
+        const rawDesc = game && game.overview_text
+            ? `${game.name} community hub on Nurture: guides, calculators, active redeem codes, raw assets, lore, and mods. ${game.overview_text.replace(/\s+/g, ' ').trim()}`.substring(0, 160)
+            : 'Explore community-curated guides, active redeem codes, raw assets, lore, and mods on Nurture.';
+        const imageUrl = game?.banner_url || `${CANONICAL_ORIGIN}/Assets/nurture_icon.webp`;
+
+        let jsonLdTag = '';
+        if (game) {
+            const ratingsObj = (game.ratings?.overall && game.rating_counts?.total_reviews > 0) ? {
+                "aggregateRating": {
+                    "@type": "AggregateRating",
+                    "ratingValue": Number(game.ratings.overall),
+                    "ratingCount": Number(game.rating_counts.total_reviews),
+                    "bestRating": 5,
+                    "worstRating": 1
+                }
+            } : {};
+
+            const schemaGraph = {
+                "@context": "https://schema.org",
+                "@graph": [
+                    {
+                        "@type": "VideoGame",
+                        "name": game.name,
+                        "url": canonicalUrl,
+                        "image": imageUrl,
+                        "description": rawDesc,
+                        "author": game.developer ? { "@type": "Organization", "name": game.developer } : undefined,
+                        "genre": Array.isArray(game.tags) ? game.tags.filter(t => !['PC', 'Mobile', 'PC+Mobile'].includes(t)) : undefined,
+                        "gamePlatform": Array.isArray(game.tags) ? game.tags.filter(t => ['PC', 'Mobile', 'PC+Mobile'].includes(t)) : ['Mobile'],
+                        ...ratingsObj
+                    },
+                    {
+                        "@type": "BreadcrumbList",
+                        "itemListElement": [
+                            { "@type": "ListItem", "position": 1, "name": "Nurture", "item": `${CANONICAL_ORIGIN}/` },
+                            { "@type": "ListItem", "position": 2, "name": game.name, "item": canonicalUrl }
+                        ]
+                    }
+                ]
+            };
+            jsonLdTag = `<script type="application/ld+json">${safeJsonLd(schemaGraph)}</script>`;
+        }
+
         html = html
             .replace(/<title>.*?<\/title>/i, `<title>${title}</title>`)
+            .replace(/content="__META_DESC__"/g, `content="${escMeta(rawDesc)}"`)
+            .replace(/href="__CANONICAL_URL__"/g, `href="${canonicalUrl}"`)
             .replace(/content="__OG_TITLE__"/g, `content="${title}"`)
             .replace(/content="__OG_DESC__"/g, `content="${escMeta(rawDesc)}"`)
-            .replace(/content="__OG_IMAGE__"/g, `content="${game?.banner_url || `https://${req.get('host')}/Assets/nurture_icon.webp`}"`)
-            .replace(/content="__OG_URL__"/g, `content="https://${req.get('host')}${req.originalUrl}"`);
-        
-        res.setHeader('Content-Type', 'text/html');
+            .replace(/content="__OG_IMAGE__"/g, `content="${escMeta(imageUrl)}"`)
+            .replace(/content="__OG_URL__"/g, `content="${canonicalUrl}"`)
+            .replace('<!-- __JSON_LD__ -->', jsonLdTag);
+
+        // Give search bots real crawlable text & resource titles instead of "Loading..."
+        if (botVisit && game) {
+            const activeCoupons = (game.coupons || []).filter(c => !c.expiredAt).slice(0, 15);
+            const buildBotSection = (heading, arr) => {
+                if (!Array.isArray(arr) || arr.length === 0) return '';
+                const list = arr.slice(0, 25).map(it => `<li>${escMeta(it.title || it.name || it.code)}</li>`).join('');
+                return `<h3>${heading}</h3><ul>${list}</ul>`;
+            };
+
+            const ssrBody = `
+                <h2>${escMeta(game.name)} Overview</h2>
+                <p>${escMeta(game.overview_text || rawDesc)}</p>
+                ${activeCoupons.length > 0 ? `<h3>Active Redeem Codes</h3><ul>${activeCoupons.map(c => `<li>${escMeta(c.code)} — ${escMeta(c.rewards || '')}</li>`).join('')}</ul>` : ''}
+                ${buildBotSection('Guides & Tools', game.guides)}
+                ${buildBotSection('Raw Assets', game.assets)}
+                ${buildBotSection('Communities', game.communities)}
+                ${buildBotSection('Lore & Story Master', game.lore)}
+                ${buildBotSection('Mods', game.mods)}
+            `;
+
+            html = html
+                .replace('<h1 class="game-title" id="gameTitle">Loading...</h1>', `<h1 class="game-title" id="gameTitle">${escMeta(game.name)}</h1>`)
+                .replace('<p class="game-dev" id="gameDev">-</p>', `<p class="game-dev" id="gameDev">${escMeta(game.developer || '')}</p>`)
+                .replace(/<div class="content-area" id="dynamicContent">[\s\S]*?<\/div>/, `<div class="content-area" id="dynamicContent">${ssrBody}</div>`);
+        }
+
+        res.setHeader('Content-Type', 'text/html; charset=utf-8');
         res.setHeader('Cache-Control', 'public, s-maxage=600, stale-while-revalidate=86400');
         res.send(html);
     } catch (err) {
@@ -2976,31 +3138,54 @@ app.get('/games/:id', async (req, res) => {
     }
 });
 
+// --- DYNAMIC SEO & OPEN GRAPH ROUTE FOR PROFILE PAGES ---
 app.get('/profile/:id', async (req, res) => {
     try {
         if (!cachedProfileHtmlTemplate) {
             cachedProfileHtmlTemplate = fs.readFileSync(path.join(process.cwd(), 'public', 'profile.html'), 'utf8');
         }
         let html = cachedProfileHtmlTemplate;
-        const cleanId = req.params.id.split('?')[0].split('#')[0];
-        
+        const cleanId = decodeURIComponent(req.params.id.split('?')[0].split('#')[0]).trim();
+        const botVisit = isCrawlerBot(req.headers['user-agent']);
+
         let user = null;
-        if (isSocialCrawlerBot(req.headers['user-agent'])) {
-            user = await User.collection.findOne({ discordId: cleanId });
-            if (!user) user = await User.collection.findOne({ username: new RegExp(`^${cleanId}$`, 'i') });
+        if (botVisit) {
+            user = await User.collection.findOne(
+                { discordId: cleanId },
+                { projection: { username: 1, discordId: 1, avatar: 1, totalPoints: 1 } }
+            );
+            if (!user) {
+                user = await User.collection.findOne(
+                    { username: new RegExp(`^${cleanId}$`, 'i') },
+                    { projection: { username: 1, discordId: 1, avatar: 1, totalPoints: 1 } }
+                );
+            }
         }
 
         const escMeta = (str) => (str || '').toString().replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
-        const title = user ? `Nurture | ${escMeta(user.username)}'s Profile` : "Nurture | User Profile";
-        
+        const canonicalUrl = `${CANONICAL_ORIGIN}/profile/${encodeURIComponent(user?.discordId || cleanId)}`;
+        const title = user ? `${escMeta(user.username)}'s Contributor Profile | Nurture` : 'Nurture | User Profile';
+        const desc = user
+            ? `View ${user.username}'s ${user.totalPoints || 0} contributor points, starred games, friend codes, and approved guides on Nurture.`
+            : 'View contributor profiles, favorite games, friend codes, and tools on Nurture.';
+        const imageUrl = user?.avatar
+            ? `https://cdn.discordapp.com/avatars/${user.discordId}/${user.avatar}.webp`
+            : `${CANONICAL_ORIGIN}/Assets/nurture_icon.webp`;
+
+        // Prevent thin/0-point profiles from wasting Google crawl budget
+        const robotsContent = (user && (user.totalPoints || 0) > 0) ? 'index, follow' : 'noindex, follow';
+
         html = html
             .replace(/<title>.*?<\/title>/i, `<title>${title}</title>`)
+            .replace(/content="__ROBOTS_META__"/g, `content="${robotsContent}"`)
+            .replace(/content="__META_DESC__"/g, `content="${escMeta(desc)}"`)
+            .replace(/href="__CANONICAL_URL__"/g, `href="${canonicalUrl}"`)
             .replace(/content="__OG_TITLE__"/g, `content="${title}"`)
-            .replace(/content="__OG_DESC__"/g, `content="View user contributions, favorite games, and tools on Nurture."`)
-            .replace(/content="__OG_IMAGE__"/g, `content="${user?.avatar ? `https://cdn.discordapp.com/avatars/${user.discordId}/${user.avatar}.webp` : `https://${req.get('host')}/Assets/nurture_icon.webp`}"`)
-            .replace(/content="__OG_URL__"/g, `content="https://${req.get('host')}${req.originalUrl}"`);
-        
-        res.setHeader('Content-Type', 'text/html');
+            .replace(/content="__OG_DESC__"/g, `content="${escMeta(desc)}"`)
+            .replace(/content="__OG_IMAGE__"/g, `content="${escMeta(imageUrl)}"`)
+            .replace(/content="__OG_URL__"/g, `content="${canonicalUrl}"`);
+
+        res.setHeader('Content-Type', 'text/html; charset=utf-8');
         res.setHeader('Cache-Control', 'public, s-maxage=600, stale-while-revalidate=86400');
         res.send(html);
     } catch (err) {

@@ -85,16 +85,91 @@ document.addEventListener('keydown', (e) => {
     }
 });
 
-// --- GPU-Optimized Botanical Background Engine (GSAP 3) ---
-document.addEventListener('DOMContentLoaded', () => {
+// --- SETTINGS HELPER: MOBILE DEFAULTS TO LOW-SPEC BEFORE GSAP EVER INITIALIZES ---
+window.isMobileViewport = function() {
+    return window.matchMedia('(max-width: 768px), (pointer: coarse)').matches;
+};
+
+window.getNurtureSettings = function() {
+    let parsed = {};
+    try { parsed = JSON.parse(localStorage.getItem('nurture_settings') || '{}') || {}; } catch (e) {}
+    return {
+        showLb: parsed.showLb !== undefined ? Boolean(parsed.showLb) : true,
+        lbSide: parsed.lbSide === 'left' ? 'left' : 'right',
+        lowSpecMode: parsed.lowSpecMode !== undefined ? Boolean(parsed.lowSpecMode) : window.isMobileViewport(),
+        themeMode: parsed.themeMode || 'dark',
+        textScale: parsed.textScale || 'md',
+        dyslexicFont: Boolean(parsed.dyslexicFont)
+    };
+};
+
+// --- COMMISSIONED LEADERBOARD AVATAR FRAME HELPERS (1ST / 2ND / 3RD) ---
+window.getRankFrameUrl = function(rank) {
+    const r = Number(rank);
+    if (r === 1) return '/Assets/1st_Blank.png';
+    if (r === 2) return '/Assets/2nd_Blank.png';
+    if (r === 3) return '/Assets/3rd_Blank.png';
+    return '';
+};
+
+window.renderRankedAvatarHtml = function(avatarUrl, rank, size = 'lb') {
+    const frameUrl = window.getRankFrameUrl(rank);
+    const imgClass = size === 'profile' ? 'profile-avatar' : 'lb-avatar';
+    const frameHtml = frameUrl
+        ? `<img src="${frameUrl}" class="avatar-rank-overlay" alt="Rank #${Number(rank)} Frame" aria-hidden="true" onerror="this.style.display='none'">`
+        : '';
+    return `
+        <span class="avatar-frame-wrap size-${size} ${frameUrl ? `has-rank-frame rank-frame-${Number(rank)}` : ''}">
+            <img src="${avatarUrl}" class="${imgClass}" alt="User Avatar">
+            ${frameHtml}
+        </span>
+    `;
+};
+
+window.applyAvatarRankOverlay = function(imgId, rank, size = 'profile') {
+    const imgEl = document.getElementById(imgId);
+    if (!imgEl) return;
+
+    let wrap = imgEl.closest('.avatar-frame-wrap');
+    if (!wrap) {
+        wrap = document.createElement('span');
+        wrap.className = `avatar-frame-wrap size-${size}`;
+        imgEl.parentNode.insertBefore(wrap, imgEl);
+        wrap.appendChild(imgEl);
+    }
+
+    const oldOverlay = wrap.querySelector('.avatar-rank-overlay');
+    if (oldOverlay) oldOverlay.remove();
+    wrap.classList.remove('has-rank-frame', 'rank-frame-1', 'rank-frame-2', 'rank-frame-3');
+
+    const frameUrl = window.getRankFrameUrl(rank);
+    if (frameUrl) {
+        wrap.classList.add('has-rank-frame', `rank-frame-${Number(rank)}`);
+        const overlay = document.createElement('img');
+        overlay.src = frameUrl;
+        overlay.className = 'avatar-rank-overlay';
+        overlay.alt = `Rank #${Number(rank)} Frame`;
+        overlay.setAttribute('aria-hidden', 'true');
+        overlay.onerror = () => { overlay.style.display = 'none'; };
+        wrap.appendChild(overlay);
+    }
+};
+
+// --- GPU-Optimized Botanical Background Engine (Skipped Completely on Mobile/Low-Spec) ---
+let botanicalBgInitialized = false;
+
+window.initBotanicalBackground = function() {
+    if (botanicalBgInitialized) return;
+    if (window.getNurtureSettings().lowSpecMode) return;
+
     const bgContainer = document.querySelector('.background-container');
     if (!bgContainer || typeof gsap === 'undefined') return;
+    botanicalBgInitialized = true;
 
     const layer = document.createElement('div');
     layer.className = 'floral-bg-layer';
     bgContainer.appendChild(layer);
 
-    // Flat SVG fills (avoids duplicate <radialGradient> ID shader lag during scroll)
     const flowerSvg = `<svg viewBox="0 0 64 64" width="100%" height="100%">
         <g fill="#b8a6e8" stroke="#4c3780" stroke-width="1.5">
             <path d="M32 6 C25 16, 22 24, 32 32 C42 24, 39 16, 32 6 Z"/>
@@ -111,7 +186,6 @@ document.addEventListener('DOMContentLoaded', () => {
         <path d="M16 2 C8 12, 6 22, 16 30 C26 22, 24 12, 16 2 Z" fill="#9d8ec7" opacity="0.8"/>
     </svg>`;
 
-    // 8 Drifting Petals (Compositor-only transforms)
     for (let i = 0; i < 8; i++) {
         const el = document.createElement('div');
         el.className = 'floating-petal';
@@ -137,7 +211,6 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 
-    // 6 Firefly Spores
     for (let i = 0; i < 6; i++) {
         const spore = document.createElement('div');
         spore.className = 'firefly-spore';
@@ -156,6 +229,15 @@ document.addEventListener('DOMContentLoaded', () => {
             repeat: -1,
             force3D: true
         });
+    }
+};
+
+document.addEventListener('DOMContentLoaded', () => {
+    // Apply Low-Spec class immediately before any animations start
+    const initialSettings = window.getNurtureSettings();
+    document.body.classList.toggle('low-spec-mode', initialSettings.lowSpecMode);
+    if (!initialSettings.lowSpecMode) {
+        window.initBotanicalBackground();
     }
 });
 
@@ -711,8 +793,10 @@ document.addEventListener('DOMContentLoaded', () => {
                     <input type="checkbox" id="toggleLowSpec" class="floral-checkbox" onchange="saveSettings()">
                 </label>
 
-                <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; margin-top:14px; padding-top:12px; border-top:1px solid rgba(168,139,250,0.25);">
-                    <span style="font-size:0.76em; color:#a99ec7;">💡 Tip: Use <b>Tab</b>, <b>Enter</b>, <b>Arrow Keys</b>, or <b>/</b> to navigate by keyboard.</span>
+                <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; margin-top:14px; padding-top:12px; border-top:1px solid rgba(168,139,250,0.25);">
+                    <button type="button" class="btn-floral" style="min-height:34px; padding:6px 12px; font-size:0.78em;" onclick="closeSettingsModal(); window.startNurtureTour(true);">
+                        🧭 Replay Tutorial
+                    </button>
                     <button type="button" class="btn-floral blossom" style="min-height:34px; padding:6px 12px; font-size:0.78em;" onclick="openAccessibilityReportModal()">
                         🏳️ Report Issue
                     </button>
@@ -995,13 +1079,15 @@ async function openUserProfileModal(discordId, username = null) {
             document.getElementById('upUsername').textContent = username || 'Unknown User';
             document.getElementById('upAvatar').src = '/Assets/placeholder_pfp.webp';
             document.getElementById('upPoints').innerHTML = '<span style="color:#7bc996; font-weight:bold;">0 pts</span>';
+            window.applyAvatarRankOverlay('upAvatar', null, 'modal');
             return;
         }
         
         const data = await res.json();
         document.getElementById('upUsername').textContent = data.username;
         document.getElementById('upAvatar').src = data.avatar ? `https://cdn.discordapp.com/avatars/${data.discordId}/${data.avatar}.webp` : '/Assets/placeholder_pfp.webp';
-        
+        window.applyAvatarRankOverlay('upAvatar', data.rank, 'modal');
+
         const rankClass = (data.rank && data.rank <= 3) ? `rank-${data.rank}` : '';
         const rankBadgeHtml = data.rank ? `<span class="lb-rank-badge">#${data.rank}</span>` : '';
         document.getElementById('upPoints').innerHTML = `
@@ -1118,13 +1204,13 @@ function applySettings() {
     const raw = localStorage.getItem('nurture_settings');
     const parsed = raw ? JSON.parse(raw) : {};
     const {
-        showLb = true,
-        lbSide = 'right',
-        lowSpecMode = false,
-        themeMode = 'dark',
-        textScale = 'md',
-        dyslexicFont = false
-    } = parsed;
+        showLb,
+        lbSide,
+        lowSpecMode,
+        themeMode,
+        textScale,
+        dyslexicFont
+    } = window.getNurtureSettings();
     
     const lbEl = document.getElementById('leaderboardSidebar');
     const railEl = document.getElementById('rightRailColumn') || lbEl;
@@ -1159,6 +1245,9 @@ function applySettings() {
 
     // Apply Low-Spec Mode globally
     document.body.classList.toggle('low-spec-mode', Boolean(lowSpecMode));
+    if (!lowSpecMode) {
+        window.initBotanicalBackground();
+    }
     if (typeof gsap !== 'undefined') {
         if (lowSpecMode) gsap.globalTimeline.pause();
         else if (document.querySelectorAll('.modal-overlay.active').length === 0) gsap.globalTimeline.play();
@@ -1449,4 +1538,209 @@ function applySettings() {
         if (document.visibilityState === 'hidden') scheduleTabCheck();
     });
     window.addEventListener('focus', restoreFocusedTab);
+
+})();
+
+// ============================================================================
+// 🧭 FIRST-VISIT COOKIE TUTORIAL (BRIEF, INFORMAL & SIMPLE)
+// ============================================================================
+(function() {
+    const TOUR_COOKIE = 'nurture_tour_done';
+    let tourStepIdx = 0;
+    let activeTourSteps = [];
+    let currentHighlightEl = null;
+
+    function hasSeenTour() {
+        return document.cookie.split(';').some(c => c.trim().startsWith(`${TOUR_COOKIE}=1`)) ||
+               localStorage.getItem(TOUR_COOKIE) === '1';
+    }
+
+    function markTourDone() {
+        document.cookie = `${TOUR_COOKIE}=1; max-age=31536000; path=/; SameSite=Lax`;
+        try { localStorage.setItem(TOUR_COOKIE, '1'); } catch (e) {}
+    }
+
+    function ensureTourDom() {
+        if (document.getElementById('nurtureTourCard')) return;
+        const backdrop = document.createElement('div');
+        backdrop.id = 'nurtureTourBackdrop';
+        backdrop.className = 'nurture-tour-backdrop';
+        backdrop.onclick = () => window.endNurtureTour();
+
+        const card = document.createElement('div');
+        card.id = 'nurtureTourCard';
+        card.className = 'nurture-tour-card';
+        card.setAttribute('role', 'dialog');
+        card.setAttribute('aria-modal', 'true');
+        card.innerHTML = `
+            <div class="nurture-tour-top">
+                <span class="nurture-tour-step-pill" id="nurtureTourStepPill">1 / 4</span>
+                <button type="button" class="nurture-tour-skip" onclick="window.endNurtureTour()">Skip</button>
+            </div>
+            <h3 class="nurture-tour-title" id="nurtureTourTitle"></h3>
+            <p class="nurture-tour-body" id="nurtureTourBody"></p>
+            <div class="nurture-tour-actions">
+                <button type="button" id="nurtureTourBackBtn" class="btn-floral" style="min-height:34px; padding:6px 12px; font-size:0.8em;" onclick="window.stepNurtureTour(-1)">Back</button>
+                <button type="button" id="nurtureTourNextBtn" class="btn-floral pollen" style="min-height:34px; padding:6px 16px; font-size:0.82em; margin-left:auto;" onclick="window.stepNurtureTour(1)">Next →</button>
+            </div>
+        `;
+        document.body.appendChild(backdrop);
+        document.body.appendChild(card);
+    }
+
+    function buildStepsForCurrentPage() {
+        const isMobile = window.innerWidth <= 768;
+
+        // Home Page Steps
+        if (document.getElementById('gameGrid')) {
+            return [
+                {
+                    selector: '.search-filter-bar',
+                    title: 'Hey, welcome to Nurture!',
+                    body: 'Use the search bar or hit Filters to narrow games down by PC, Mobile, genre, or rating.'
+                },
+                {
+                    selector: '#gameGrid .grid-item',
+                    title: 'Pick any game',
+                    body: 'Tap a card for guides, codes, assets & mods. Hit ★ to pin favorites, or Info for videos & ratings.'
+                },
+                {
+                    selector: isMobile ? '.mobile-trophy-btn' : '#leaderboardSidebar',
+                    title: 'Help out & climb the board',
+                    body: 'Sign in with Discord (also removes ads!) and suggest links or codes to earn points. Top 3 get custom avatar frames!'
+                },
+                {
+                    selector: isMobile ? '#mobileMenuToggleBtn' : '.settings-button',
+                    title: 'Make it yours',
+                    body: 'Themes, text size, OpenDyslexic font, and Low-Spec mode are all inside Settings. Have fun!'
+                }
+            ];
+        }
+
+        // Game Hub Page Steps (if a new visitor enters straight via a shared game link)
+        if (document.getElementById('tabMenu')) {
+            return [
+                {
+                    selector: '#tabMenu',
+                    title: 'Welcome to a Game Hub!',
+                    body: 'Switch between Guides, Raw Assets, Communities, Lore, Mods, or see everything on All-In-One.'
+                },
+                {
+                    selector: '#redeemStackWrapper',
+                    title: 'Live Redeem Codes',
+                    body: 'Grab active codes in 1 click or jump straight to the official redemption page.'
+                },
+                {
+                    selector: isMobile ? '#mobileMenuToggleBtn' : '.settings-button',
+                    title: 'Customize your view',
+                    body: 'Pop open Settings anytime for Light/High-Contrast mode, text scaling, or to replay this tour.'
+                }
+            ];
+        }
+
+        return [];
+    }
+
+    function clearHighlight() {
+        if (currentHighlightEl) {
+            currentHighlightEl.classList.remove('tour-highlight-target');
+            currentHighlightEl = null;
+        }
+    }
+
+    function positionTourCard(targetEl) {
+        const card = document.getElementById('nurtureTourCard');
+        if (!card) return;
+
+        // Center cleanly on small screens or if no target element is visible
+        if (!targetEl || window.innerWidth <= 768 || targetEl.offsetParent === null) {
+            card.style.left = '50%';
+            card.style.top = '50%';
+            card.style.transform = 'translate(-50%, -50%)';
+            return;
+        }
+
+        targetEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        const rect = targetEl.getBoundingClientRect();
+        const cardW = Math.min(340, window.innerWidth - 28);
+        const cardH = card.offsetHeight || 190;
+        const margin = 14;
+
+        let top = rect.bottom + margin;
+        if (top + cardH > window.innerHeight - margin) {
+            top = Math.max(margin, rect.top - cardH - margin);
+        }
+        let left = rect.left + (rect.width / 2) - (cardW / 2);
+        left = Math.max(margin, Math.min(window.innerWidth - cardW - margin, left));
+
+        card.style.transform = 'none';
+        card.style.top = `${Math.round(top)}px`;
+        card.style.left = `${Math.round(left)}px`;
+    }
+
+    function renderTourStep() {
+        const step = activeTourSteps[tourStepIdx];
+        if (!step) return window.endNurtureTour();
+
+        clearHighlight();
+        const targetEl = step.selector ? document.querySelector(step.selector) : null;
+        if (targetEl && targetEl.offsetParent !== null) {
+            targetEl.classList.add('tour-highlight-target');
+            currentHighlightEl = targetEl;
+        }
+
+        document.getElementById('nurtureTourStepPill').textContent = `${tourStepIdx + 1} / ${activeTourSteps.length}`;
+        document.getElementById('nurtureTourTitle').textContent = step.title;
+        document.getElementById('nurtureTourBody').textContent = step.body;
+
+        const backBtn = document.getElementById('nurtureTourBackBtn');
+        const nextBtn = document.getElementById('nurtureTourNextBtn');
+        if (backBtn) backBtn.style.visibility = tourStepIdx === 0 ? 'hidden' : 'visible';
+        if (nextBtn) nextBtn.textContent = tourStepIdx === activeTourSteps.length - 1 ? 'Got it!' : 'Next →';
+
+        document.getElementById('nurtureTourBackdrop').classList.add('active');
+        document.getElementById('nurtureTourCard').classList.add('active');
+        positionTourCard(targetEl);
+    }
+
+    window.startNurtureTour = function(force = false) {
+        if (!force && hasSeenTour()) return;
+        activeTourSteps = buildStepsForCurrentPage();
+        if (activeTourSteps.length === 0) return;
+
+        ensureTourDom();
+        tourStepIdx = 0;
+        renderTourStep();
+    };
+
+    window.stepNurtureTour = function(delta) {
+        const next = tourStepIdx + delta;
+        if (next < 0) return;
+        if (next >= activeTourSteps.length) {
+            window.endNurtureTour();
+            return;
+        }
+        tourStepIdx = next;
+        renderTourStep();
+    };
+
+    window.endNurtureTour = function() {
+        clearHighlight();
+        markTourDone();
+        document.getElementById('nurtureTourBackdrop')?.classList.remove('active');
+        document.getElementById('nurtureTourCard')?.classList.remove('active');
+    };
+
+    document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && document.getElementById('nurtureTourCard')?.classList.contains('active')) {
+            window.endNurtureTour();
+        }
+    });
+
+    document.addEventListener('DOMContentLoaded', () => {
+        if (!hasSeenTour()) {
+            // Brief delay so the game grid & header finish rendering before spotlighting
+            setTimeout(() => window.startNurtureTour(false), 850);
+        }
+    });
 })();

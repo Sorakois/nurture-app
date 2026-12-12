@@ -6,7 +6,10 @@
     <link rel="icon" type="image/x-icon" href="/Assets/nurture_icon.ico">
     <title>Nurture | User Profile</title>
     
-    <!-- Dynamic Open Graph / Discord Embed Preview -->
+    <!-- Dynamic SEO & Open Graph Embed Preview -->
+    <meta name="description" content="__META_DESC__">
+    <meta name="robots" content="__ROBOTS_META__">
+    <link rel="canonical" href="__CANONICAL_URL__">
     <meta name="theme-color" content="#9d8ec7">
     <meta property="og:site_name" content="Nurture">
     <meta property="og:type" content="profile">
@@ -15,6 +18,9 @@
     <meta property="og:image" content="__OG_IMAGE__">
     <meta property="og:url" content="__OG_URL__">
     <meta name="twitter:card" content="summary">
+    <meta name="twitter:title" content="__OG_TITLE__">
+    <meta name="twitter:description" content="__OG_DESC__">
+    <meta name="twitter:image" content="__OG_IMAGE__">
 
     <link rel="stylesheet" href="/Assets/common.css?v=5">
     <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.2/gsap.min.js"></script>
@@ -869,6 +875,7 @@
                 document.title = `Nurture | ${profileData.username}'s Profile`;
                 document.getElementById('pageUsername').textContent = profileData.username;
                 document.getElementById('pageAvatar').src = profileData.avatar ? `https://cdn.discordapp.com/avatars/${profileData.discordId}/${profileData.avatar}.webp` : '/Assets/placeholder_pfp.webp';
+                window.applyAvatarRankOverlay('pageAvatar', profileData.rank, 'profile');
 
                 const rankClass = (profileData.rank && profileData.rank <= 3) ? `rank-${profileData.rank}` : '';
                 const rankBadgeHtml = profileData.rank ? `<span class="lb-rank-badge">#${profileData.rank}</span>` : '';
