@@ -1787,7 +1787,12 @@
             <div class="game-center-col">
                 <div class="game-header">
                     <div class="header-left">
-                        <img src="/Assets/placeholder.webp" alt="Game Icon" id="gameIcon" referrerpolicy="no-referrer">
+                        <div style="display:flex; flex-direction:column; align-items:center; gap:7px; flex-shrink:0;">
+                            <img src="/Assets/placeholder.webp" alt="Game Icon" id="gameIcon" referrerpolicy="no-referrer">
+                            <button type="button" class="suggest-tag-pill-btn" style="padding:4px 10px; font-size:0.72em;" onclick="openIconRefreshModal()" title="Fetch latest store icon and suggest update">
+                                🔄 Refresh Icon
+                            </button>
+                        </div>
                         <div>
                             <h1 class="game-title" id="gameTitle">Loading...</h1>
                             <div class="dev-meta-row">
@@ -1923,6 +1928,40 @@
                         Delete
                     </button>
                 </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Suggest Game Icon Refresh Modal -->
+    <div id="iconRefreshModal" class="modal-overlay">
+        <div class="modal-window" style="max-width: 520px;">
+            <button class="modal-close" onclick="document.getElementById('iconRefreshModal').classList.remove('active')">×</button>
+            <h2 class="modal-title">🔄 Suggest Icon Refresh</h2>
+            <div style="display:flex; align-items:center; justify-content:space-around; gap:14px; margin-bottom:14px; padding:12px; background:rgba(15,10,28,0.75); border:1px solid rgba(168,139,250,0.3); border-radius:16px 5px 16px 5px;">
+                <div style="text-align:center;">
+                    <div style="font-size:0.74em; color:#a99ec7; margin-bottom:6px; font-weight:bold;">CURRENT</div>
+                    <img id="irCurrentImg" src="/Assets/placeholder.webp" style="width:84px; height:84px; border-radius:16px 5px 16px 5px; object-fit:cover; border:1.5px solid rgba(168,139,250,0.4);">
+                </div>
+                <span style="font-size:1.5em; color:#ffd147;">→</span>
+                <div style="text-align:center;">
+                    <div style="font-size:0.74em; color:#ffd147; margin-bottom:6px; font-weight:bold;">NEW ICON</div>
+                    <img id="irNewImg" src="/Assets/placeholder.webp" style="width:84px; height:84px; border-radius:16px 5px 16px 5px; object-fit:cover; border:2px solid #ffd147;">
+                </div>
+            </div>
+
+            <div id="irCandidatesBox" style="display:flex; flex-wrap:wrap; gap:8px; justify-content:center; margin-bottom:12px; font-size:0.84em; color:#c4b5e8;">
+                Searching App Store & Steam for latest icon...
+            </div>
+
+            <div class="modal-form-stack">
+                <div class="req-field-row">
+                    <input type="url" id="irNewUrl" class="floral-input" placeholder="New Icon Image URL (https://...)" oninput="if(this.value.startsWith('http')) document.getElementById('irNewImg').src=this.value">
+                    <span class="req-icon"></span>
+                </div>
+                <input type="text" id="irCommit" class="floral-input" placeholder="Commit Note (Optional, e.g. Updated to new anniversary icon)">
+                <button type="button" class="btn-floral pollen" style="width:100%; padding:11px;" onclick="submitIconRefreshSuggestion()">
+                    Submit Icon Refresh to Admins
+                </button>
             </div>
         </div>
     </div>
@@ -4061,6 +4100,83 @@
                 window.showCustomAlert(`Removal request for "${title}" submitted to admins!`, 'Removal Suggested');
             } catch (e) {
                 window.showCustomAlert('Failed to submit removal: ' + e.message, 'Submission Error');
+            }
+        }
+
+        async function openIconRefreshModal() {
+            if (!window.requireAuth('suggest a game icon refresh')) return;
+            if (!gameData || !gameData.id) return;
+
+            document.getElementById('irCurrentImg').src = gameData.banner_url || '/Assets/placeholder.webp';
+            document.getElementById('irNewImg').src = gameData.banner_url || '/Assets/placeholder.webp';
+            document.getElementById('irNewUrl').value = '';
+            document.getElementById('irCommit').value = 'Refreshed game icon to latest store artwork';
+            const box = document.getElementById('irCandidatesBox');
+            box.innerHTML = '⏳ Checking Apple App Store & Steam for the latest icon...';
+
+            document.getElementById('iconRefreshModal').classList.add('active');
+
+            try {
+                const res = await fetch(`/api/games/${encodeURIComponent(gameData.id)}/icon-lookup`);
+                const data = await res.json();
+                const list = Array.isArray(data.candidates) ? data.candidates : [];
+
+                if (list.length === 0) {
+                    box.innerHTML = '<span style="color:#a99ec7;">No store icon found automatically. Paste a direct HTTPS icon URL below.</span>';
+                    return;
+                }
+
+                // Auto-select the first returned store icon
+                document.getElementById('irNewUrl').value = list[0].url;
+                document.getElementById('irNewImg').src = list[0].url;
+
+                box.innerHTML = list.map(c => `
+                    <button type="button" class="filter-btn" style="display:inline-flex; align-items:center; gap:7px; padding:6px 10px;" onclick="document.getElementById('irNewUrl').value='${escapeHtml(c.url)}'; document.getElementById('irNewImg').src='${escapeHtml(c.url)}';">
+                        <img src="${escapeHtml(c.url)}" style="width:24px; height:24px; border-radius:6px; object-fit:cover;">
+                        <span>${escapeHtml(c.source)}</span>
+                    </button>
+                `).join('');
+            } catch (e) {
+                box.innerHTML = '<span style="color:#ff7a8a;">Lookup failed. You can paste a direct HTTPS icon URL below.</span>';
+            }
+        }
+
+        async function submitIconRefreshSuggestion() {
+            const newUrl = document.getElementById('irNewUrl').value.trim();
+            const commitMessage = document.getElementById('irCommit').value.trim() || 'Refreshed game icon';
+            if (!newUrl || !/^https?:\/\//i.test(newUrl)) {
+                return window.showCustomAlert('Please select a store icon or enter a valid HTTPS image URL.', 'Invalid Icon URL');
+            }
+
+            const payload = {
+                gameId: gameData.id,
+                itemCategory: 'Game',
+                actionType: 'EDIT',
+                targetIdentifier: gameData.name || gameData.id,
+                data: {
+                    banner_url: newUrl,
+                    commitMessage
+                }
+            };
+
+            try {
+                const response = await fetch('/api/contribute', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+                if (!response.ok) {
+                    const err = await response.json().catch(() => ({}));
+                    throw new Error(err.error || 'Server rejected icon update');
+                }
+                if (typeof window.invalidateLocalCache === 'function') {
+                    window.invalidateLocalCache(`nurture_cache_game_${gameData.id}`);
+                    window.invalidateLocalCache('nurture_cache_all_games');
+                }
+                document.getElementById('iconRefreshModal').classList.remove('active');
+                window.showCustomAlert('Icon refresh submitted! It is now awaiting Admin Approval on Discord.', 'Icon Update Submitted');
+            } catch (e) {
+                window.showCustomAlert('Failed to submit icon refresh: ' + e.message, 'Submission Error');
             }
         }
 

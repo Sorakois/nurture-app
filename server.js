@@ -170,7 +170,7 @@ const isSocialCrawlerBot = (ua = '') => /Discordbot|Twitterbot|Slackbot|facebook
 // 5. Only connect to MongoDB when a route actually needs database access
 app.use(async (req, res, next) => {
     const p = req.path;
-    if (p === '/api/point-weights' || p === '/auth/discord' || p === '/auth/logout') {
+    if (p === '/api/point-weights' || p === '/api/hero-media' || p === '/auth/discord' || p === '/auth/logout') {
         return next();
     }
     // Normal browsers opening /games/:id or /profile/:id load data via cached API/localStorage—skip DB on HTML shell
@@ -1097,6 +1097,389 @@ app.get('/api/games/:id/media', async (req, res) => {
     }
 });
 
+// --- 1. HERO ALBUM ROTATOR (IMGUR ALBUM https://imgur.com/a/J4BrppW) ---
+app.get('/api/hero-media', async (req, res) => {
+    const albumId = 'J4BrppW';
+    const cacheKey = `hero_imgur_${albumId}`;
+    const cached = getCached(cacheKey);
+    if (cached) {
+        res.setHeader('Cache-Control', 'public, s-maxage=1800, stale-while-revalidate=3600');
+        return res.json(cached);
+    }
+
+    const clientId = process.env.IMGUR_CLIENT_ID || '546c25a59c58ad7';
+    const items = [];
+    const seenUrls = new Set();
+
+    const pushMedia = (url, mimeOrExt = '') => {
+        if (!url || seenUrls.has(url)) return;
+        const cleanUrl = url.replace(/^http:\/\//i, 'https://');
+        if (seenUrls.has(cleanUrl)) return;
+        seenUrls.add(cleanUrl);
+        const isVideo = /\.(mp4|webm)(\?|$)/i.test(cleanUrl) || /video/i.test(mimeOrExt);
+        items.push({ url: cleanUrl, type: isVideo ? 'video' : 'image' });
+    };
+
+    try {
+        // Primary: Imgur Post v1 Album API
+        const v1Res = await axios.get(`https://api.imgur.com/post/v1/albums/${albumId}?client_id=${clientId}&include=media`, {
+            headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)' },
+            timeout: 4000
+        });
+        const mediaList = Array.isArray(v1Res.data?.media) ? v1Res.data.media : [];
+        mediaList.forEach(m => {
+            if (m.url) pushMedia(m.url, m.mime_type || m.ext || '');
+            else if (m.id && m.ext) pushMedia(`https://i.imgur.com/${m.id}.${m.ext}`, m.mime_type || m.ext);
+        });
+    } catch (e) {}
+
+    // Fallback 1: Imgur v3 Album Images API
+    if (items.length === 0) {
+        try {
+            const v3Res = await axios.get(`https://api.imgur.com/3/album/${albumId}/images`, {
+                headers: {
+                    'Authorization': `Client-ID ${clientId}`,
+                    'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)'
+                },
+                timeout: 4000
+            });
+            const v3List = Array.isArray(v3Res.data?.data) ? v3Res.data.data : [];
+            v3List.forEach(m => {
+                if (m.mp4 && m.animated) pushMedia(m.mp4, 'video/mp4');
+                else if (m.link) pushMedia(m.link, m.type || '');
+            });
+        } catch (e) {}
+    }
+
+    // Fallback 2: Scrape Album HTML Embed JSON
+    if (items.length === 0) {
+        try {
+            const pageRes = await axios.get(`https://imgur.com/a/${albumId}`, {
+                headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)' },
+                timeout: 4000
+            });
+            const html = String(pageRes.data || '');
+            const matches = [...html.matchAll(/https:\\?\/\\?\/i\.imgur\.com\\?\/([a-zA-Z0-9]{5,10}\.(?:gif|png|jpe?g|webp|mp4))/gi)];
+            matches.forEach(m => {
+                const file = m[1];
+                if (!/^(?:favicon|logo)/i.test(file)) {
+                    pushMedia(`https://i.imgur.com/${file}`, file);
+                }
+            });
+        } catch (e) {}
+    }
+
+    const payload = {
+        albumUrl: `https://imgur.com/a/${albumId}`,
+        items
+    };
+
+    if (items.length > 0) setCached(cacheKey, payload, 1800);
+    res.setHeader('Cache-Control', 'public, s-maxage=1800, stale-while-revalidate=3600');
+    res.json(payload);
+});
+
+// --- 2. LIVE GAME EVENTS & PATCH NOTES ENDPOINT (APPLE IN-APP EVENTS + STEAM EVENTS) ---
+const extractAppleInAppEvents = (html, trackId) => {
+    const events = [];
+    if (!html) return events;
+
+    const resolveArtwork = (art) => {
+        if (!art) return null;
+        let tmpl = typeof art === 'string' ? art : (art.template || art.url || '');
+        if (!tmpl) return null;
+        return tmpl
+            .replace('{w}', '960')
+            .replace('{h}', '540')
+            .replace('{c}', 'sr')
+            .replace('{f}', 'webp');
+    };
+
+    const collectFromObject = (obj, depth = 0) => {
+        if (!obj || typeof obj !== 'object' || depth > 10) return;
+
+        // Apple App Store serialized-server-data & Media API In-App Event shape
+        const isEventObj = (
+            (obj.type === 'app-events' || obj.eventId || obj.appEventId || (obj.badge && obj.shortDescription)) ||
+            (obj.kind && obj.title && (obj.subtitle || obj.detail || obj.description) && (obj.artwork || obj.moduleArtwork))
+        );
+
+        if (isEventObj) {
+            const attrs = obj.attributes || obj;
+            const title = attrs.name || attrs.title || attrs.heading || '';
+            const summary = attrs.shortDescription || attrs.subtitle || attrs.detail || attrs.description || '';
+            const badge = attrs.badge || attrs.kind || attrs.eyebrow || 'MAJOR UPDATE';
+            const status = attrs.formattedStatus || attrs.statusLabel || attrs.status || 'NOW AVAILABLE';
+            const artwork = resolveArtwork(
+                attrs.moduleArtwork || attrs.cardArtwork || attrs.artwork || attrs.detailArtwork || attrs.image
+            );
+
+            if (title && artwork && !events.some(e => e.title === title)) {
+                events.push({
+                    status: String(status).toUpperCase(),
+                    badge: String(badge).toUpperCase(),
+                    title: String(title).trim(),
+                    summary: String(summary).trim(),
+                    artworkUrl: artwork,
+                    sourceUrl: attrs.url || `https://apps.apple.com/us/app/id${trackId}`,
+                    source: 'App Store'
+                });
+            }
+        }
+
+        if (Array.isArray(obj)) {
+            for (const item of obj) collectFromObject(item, depth + 1);
+        } else {
+            for (const val of Object.values(obj)) {
+                if (val && typeof val === 'object') collectFromObject(val, depth + 1);
+            }
+        }
+    };
+
+    const scriptMatches = [
+        ...html.matchAll(/<script[^>]+id="(?:serialized-server-data|shoebox-media-api-cache-apps)"[^>]*>([\s\S]*?)<\/script>/gi)
+    ];
+
+    for (const m of scriptMatches) {
+        try {
+            const parsed = JSON.parse(m[1]);
+            collectFromObject(parsed);
+        } catch (e) {}
+    }
+
+    return events.slice(0, 6);
+};
+
+app.get('/api/games/:id/updates', async (req, res) => {
+    try {
+        const gameId = decodeURIComponent(req.params.id).trim();
+        const cacheKey = `game_updates_v2_${gameId}`;
+        const cached = getCached(cacheKey);
+        if (cached) {
+            res.setHeader('Cache-Control', 'public, s-maxage=1800, stale-while-revalidate=7200');
+            return res.json(cached);
+        }
+
+        const game = await Game.collection.findOne(
+            { id: gameId },
+            {
+                projection: {
+                    id: 1, name: 1, tags: 1, banner_url: 1,
+                    app_store_track_id: 1, steam_app_id: 1,
+                    latest_version: 1, last_major_update_date: 1,
+                    latest_patch_notes: 1, update_banner_url: 1,
+                    app_events: 1, updates_checked_at: 1
+                }
+            }
+        );
+        if (!game) return res.status(404).json({ error: 'Game not found' });
+
+        const SIX_HOURS = 6 * 60 * 60 * 1000;
+        const now = Date.now();
+        const lastChecked = game.updates_checked_at ? new Date(game.updates_checked_at).getTime() : 0;
+
+        let events = Array.isArray(game.app_events) ? game.app_events : [];
+        let latestVersion = game.latest_version || null;
+        let lastUpdateDate = game.last_major_update_date || null;
+        let latestNotes = game.latest_patch_notes || '';
+        const dbUpdates = {};
+
+        if ((now - lastChecked) > SIX_HOURS || events.length === 0 || !latestNotes) {
+            dbUpdates.updates_checked_at = new Date().toISOString();
+            const gTags = Array.isArray(game.tags) ? game.tags : [];
+            const isPcOnly = gTags.includes('PC') && !gTags.includes('Mobile') && !gTags.includes('PC+Mobile');
+            const isMobileOnly = gTags.includes('Mobile') && !gTags.includes('PC') && !gTags.includes('PC+Mobile');
+            const freshEvents = [];
+
+            // 1. Apple App Store In-App Events & Release Notes
+            if (!isPcOnly && game.name) {
+                try {
+                    let trackId = game.app_store_track_id;
+                    let appleMatch = null;
+                    if (!trackId) {
+                        const searchTerm = normalizeGameTitle(game.name) === 'the seven deadly sins'
+                            ? 'The Seven Deadly Sins Grand Cross'
+                            : game.name;
+                        const sRes = await axios.get(`https://itunes.apple.com/search?term=${encodeURIComponent(searchTerm)}&entity=software&limit=8`, { timeout: 3000 });
+                        appleMatch = findBestAppStoreMatch(sRes.data?.results || [], game, []);
+                        if (appleMatch && appleMatch.trackId) {
+                            trackId = appleMatch.trackId;
+                            dbUpdates.app_store_track_id = trackId;
+                        }
+                    } else if (!latestNotes) {
+                        const lRes = await axios.get(`https://itunes.apple.com/lookup?id=${trackId}`, { timeout: 3000 });
+                        appleMatch = lRes.data?.results && lRes.data.results[0];
+                    }
+
+                    if (appleMatch) {
+                        if (appleMatch.releaseNotes) {
+                            latestNotes = appleMatch.releaseNotes;
+                            dbUpdates.latest_patch_notes = latestNotes;
+                        }
+                        if (appleMatch.version) {
+                            latestVersion = appleMatch.version;
+                            dbUpdates.latest_version = latestVersion;
+                        }
+                        if (appleMatch.currentVersionReleaseDate) {
+                            lastUpdateDate = appleMatch.currentVersionReleaseDate;
+                            dbUpdates.last_major_update_date = lastUpdateDate;
+                        }
+                    }
+
+                    if (trackId) {
+                        const pageRes = await axios.get(`https://apps.apple.com/us/app/id${trackId}`, {
+                            headers: {
+                                'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36',
+                                'Accept-Language': 'en-US,en;q=0.9'
+                            },
+                            timeout: 4000
+                        });
+                        const appleEvents = extractAppleInAppEvents(String(pageRes.data || ''), trackId);
+                        freshEvents.push(...appleEvents);
+                    }
+                } catch (e) {}
+            }
+
+            // 2. Steam Official Events & Update Announcements
+            if (!isMobileOnly && game.name) {
+                try {
+                    let steamAppId = game.steam_app_id;
+                    if (!steamAppId) {
+                        const stSearch = await axios.get(`https://store.steampowered.com/api/storesearch/?term=${encodeURIComponent(game.name)}&l=english&cc=US`, { timeout: 3000 });
+                        const items = stSearch.data?.items || [];
+                        const targetNorm = normalizeGameTitle(game.name);
+                        const match = items.find(it => normalizeGameTitle(it.name) === targetNorm) ||
+                                      items.find(it => normalizeGameTitle(it.name).startsWith(targetNorm));
+                        if (match && match.id) {
+                            steamAppId = match.id;
+                            dbUpdates.steam_app_id = steamAppId;
+                        }
+                    }
+
+                    if (steamAppId) {
+                        const newsRes = await axios.get(
+                            `https://api.steampowered.com/ISteamNews/GetNewsForApp/v2/?appid=${steamAppId}&count=4&maxlength=1200&feeds=steam_community_announcements`,
+                            { timeout: 3000 }
+                        );
+                        const newsItems = newsRes.data?.appnews?.newsitems || [];
+                        newsItems.forEach(item => {
+                            const clanImg = (item.contents || '').match(/\{STEAM_CLAN_IMAGE\}\/([^\s\[\]"'<>]+)/i);
+                            const directImg = (item.contents || '').match(/\[img\](https?:\/\/[^\[]+)\[\/img\]/i);
+                            const artwork = clanImg
+                                ? `https://clan.fastly.steamstatic.com/images/${clanImg[1]}`
+                                : (directImg ? directImg[1] : `https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/${steamAppId}/header.jpg`);
+
+                            const cleanSummary = (item.contents || '')
+                                .replace(/\[img\][\s\S]*?\[\/img\]/gi, '')
+                                .replace(/\[url=([^\]]+)\]([\s\S]*?)\[\/url\]/gi, '$2')
+                                .replace(/\[\/?[^\]]+\]/g, '')
+                                .replace(/\s+/g, ' ')
+                                .trim();
+
+                            freshEvents.push({
+                                status: item.date ? new Date(item.date * 1000).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }).toUpperCase() : 'NOW AVAILABLE',
+                                badge: 'MAJOR UPDATE',
+                                title: item.title || 'Game Update',
+                                summary: cleanSummary.substring(0, 180),
+                                artworkUrl: artwork,
+                                sourceUrl: item.url || `https://store.steampowered.com/news/app/${steamAppId}`,
+                                source: 'Steam'
+                            });
+                        });
+
+                        if (!latestNotes && newsItems[0]) {
+                            latestNotes = `${newsItems[0].title}\n\n${(newsItems[0].contents || '').replace(/\[\/?[^\]]+\]/g, '').trim()}`;
+                            dbUpdates.latest_patch_notes = latestNotes;
+                            if (!lastUpdateDate && newsItems[0].date) {
+                                lastUpdateDate = new Date(newsItems[0].date * 1000).toISOString();
+                                dbUpdates.last_major_update_date = lastUpdateDate;
+                            }
+                        }
+                    }
+                } catch (e) {}
+            }
+
+            if (freshEvents.length > 0) {
+                events = freshEvents.slice(0, 6);
+                dbUpdates.app_events = events;
+            }
+
+            if (Object.keys(dbUpdates).length > 0) {
+                await Game.collection.updateOne({ id: gameId }, { $set: dbUpdates });
+            }
+        }
+
+        const payload = {
+            version: latestVersion,
+            date: lastUpdateDate,
+            notes: latestNotes || 'No detailed patch notes provided by the developer yet.',
+            update_banner_url: game.update_banner_url || null,
+            events
+        };
+
+        setCached(cacheKey, payload, 1800);
+        res.setHeader('Cache-Control', 'public, s-maxage=1800, stale-while-revalidate=7200');
+        res.json(payload);
+    } catch (err) {
+        console.error('Game updates fetch error:', err);
+        res.status(500).json({ error: 'Failed to load game updates' });
+    }
+});
+
+// --- 3. PER-GAME LIVE STORE ICON LOOKUP (FOR MANUAL ICON REFRESH SUGGESTIONS) ---
+app.get('/api/games/:id/icon-lookup', async (req, res) => {
+    try {
+        const gameId = decodeURIComponent(req.params.id).trim();
+        const game = await Game.collection.findOne(
+            { id: gameId },
+            { projection: { id: 1, name: 1, banner_url: 1, app_store_track_id: 1, steam_app_id: 1 } }
+        );
+        if (!game) return res.status(404).json({ error: 'Game not found' });
+
+        const candidates = [];
+        const addCandidate = (source, label, url) => {
+            if (!url || candidates.some(c => c.url === url)) return;
+            candidates.push({ source, label, url });
+        };
+
+        const searchTerm = normalizeGameTitle(game.name) === 'the seven deadly sins'
+            ? 'The Seven Deadly Sins Grand Cross'
+            : game.name;
+
+        const [appleLookup, steamSearch] = await Promise.allSettled([
+            game.app_store_track_id
+                ? axios.get(`https://itunes.apple.com/lookup?id=${game.app_store_track_id}`, { timeout: 3500 })
+                : axios.get(`https://itunes.apple.com/search?term=${encodeURIComponent(searchTerm)}&entity=software&limit=6`, { timeout: 3500 }),
+            axios.get(`https://store.steampowered.com/api/storesearch/?term=${encodeURIComponent(game.name)}&l=english&cc=US`, { timeout: 3500 })
+        ]);
+
+        if (appleLookup.status === 'fulfilled') {
+            const results = appleLookup.value?.data?.results || [];
+            const match = game.app_store_track_id ? results[0] : (findBestAppStoreMatch(results, game, []) || results[0]);
+            if (match && match.artworkUrl512) {
+                addCandidate('Apple App Store', `${match.trackName} (App Store HD)`, match.artworkUrl512);
+            }
+        }
+
+        if (steamSearch.status === 'fulfilled') {
+            const items = steamSearch.value?.data?.items || [];
+            const targetNorm = normalizeGameTitle(game.name);
+            const match = items.find(it => normalizeGameTitle(it.name) === targetNorm) || items[0];
+            if (match && match.id) {
+                addCandidate('Steam Store', `${match.name} (Steam Capsule)`, `https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/${match.id}/library_600x900.jpg`);
+                addCandidate('Steam Header', `${match.name} (Steam Header)`, `https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/${match.id}/header.jpg`);
+            }
+        }
+
+        res.json({
+            current_icon: game.banner_url || '/Assets/placeholder.webp',
+            candidates
+        });
+    } catch (err) {
+        res.status(500).json({ error: 'Failed to fetch fresh store icons' });
+    }
+});
+
 app.get('/api/games/search/:term', async (req, res) => {
     const searchTerm = req.params.term;
     if (!validateInput.isValidSearch(searchTerm)) return res.status(400).json({ error: 'Invalid search term' });
@@ -1989,6 +2372,10 @@ app.post('/api/interactions', verifyKeyMiddleware(process.env.DISCORD_PUBLIC_KEY
                             if (contribution.data.redeem_codes_url !== undefined) updates.redeem_codes_url = contribution.data.redeem_codes_url;
                             if (contribution.data.new_player_video_id !== undefined) updates.new_player_video_id = contribution.data.new_player_video_id;
                             if (contribution.data.trailer_id !== undefined) updates.trailer_id = contribution.data.trailer_id; 
+
+                            if (contribution.data.banner_url !== undefined && contribution.data.banner_url !== '') {
+                                updates.banner_url = contribution.data.banner_url;
+                            }
                             
                             if (contribution.data.youtube_channel_url !== undefined) {
                                 updates.youtube_channel_url = contribution.data.youtube_channel_url;
@@ -2200,6 +2587,10 @@ app.post('/api/interactions', verifyKeyMiddleware(process.env.DISCORD_PUBLIC_KEY
                             
                             if (contribution.data.new_player_video_id !== undefined) updates.new_player_video_id = contribution.data.new_player_video_id;
                             if (contribution.data.trailer_id !== undefined) updates.trailer_id = contribution.data.trailer_id; 
+
+                            if (contribution.data.banner_url !== undefined && contribution.data.banner_url !== '') {
+                                updates.banner_url = contribution.data.banner_url;
+                            }
 
                             if (contribution.data.youtube_channel_url !== undefined) {
                                 updates.youtube_channel_url = contribution.data.youtube_channel_url;

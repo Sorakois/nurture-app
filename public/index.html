@@ -251,88 +251,148 @@
             transform: translateY(-1px);
         }
 
-        /* === REDESIGNED COMPACT BOTANICAL HERO (NO DUPLICATE LOGO) === */
+        /* === RESTORED PRIOR HERO FORMAT + IMGUR ROTATING MEDIA STAGE === */
         .hero-showcase {
-            position: relative;
             display: flex;
             flex-direction: column;
             align-items: center;
             justify-content: center;
             text-align: center;
-            padding: 22px 26px 18px 26px;
+            padding: 28px 24px 20px 24px;
             margin: 0 auto;
-            background:
-                radial-gradient(ellipse 75% 65% at 50% -15%, rgba(255, 209, 71, 0.2) 0%, rgba(124, 88, 224, 0.22) 48%, transparent 78%),
-                linear-gradient(165deg, rgba(36, 25, 62, 0.94) 0%, rgba(18, 12, 34, 0.96) 100%);
-            border: 1px solid rgba(168, 139, 250, 0.38);
-            border-top: 2px solid rgba(255, 209, 71, 0.58);
-            border-radius: 26px 8px 0 0;
-            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.12);
-            overflow: hidden;
+            background: radial-gradient(circle at 50% 0%, rgba(157, 142, 199, 0.22) 0%, rgba(30, 25, 43, 0.75) 70%);
+            border: 1px solid rgba(157, 142, 199, 0.3);
+            border-radius: 28px 10px 0 0;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
         }
 
-        .hero-eyebrow {
-            display: inline-flex;
-            align-items: center;
-            gap: 6px;
-            padding: 3px 12px;
-            margin-bottom: 8px;
-            border-radius: 12px 3px 12px 3px;
-            background: rgba(255, 209, 71, 0.12);
-            border: 1px solid rgba(255, 209, 71, 0.45);
-            color: #ffd147;
-            font-size: 0.74em;
-            font-weight: bold;
-            letter-spacing: 0.8px;
-            text-transform: uppercase;
-        }
-
-        .hero-showcase h1 {
-            margin: 0 0 8px 0;
-            font-size: 2.15em;
-            line-height: 1.15;
-            background: linear-gradient(135deg, #ffffff 0%, #ffe89e 48%, #c4afff 100%);
-            -webkit-background-clip: text;
-            -webkit-text-fill-color: transparent;
-            text-shadow: 0 4px 24px rgba(255, 209, 71, 0.2);
-        }
-
-        .hero-subtitle {
-            font-size: 0.98em;
-            color: #e6ddff;
-            margin: 0 0 14px 0;
-            max-width: 650px;
-            line-height: 1.45;
-        }
-
-        .hero-stats-strip {
+        .hero-media-stage {
+            position: relative;
+            width: 150px;
+            height: 150px;
+            margin-bottom: 12px;
             display: flex;
             align-items: center;
             justify-content: center;
-            gap: 10px;
-            flex-wrap: wrap;
+            border-radius: 20px 6px 20px 6px;
+            overflow: hidden;
         }
 
-        .hero-stat-pill {
-            display: inline-flex;
-            align-items: center;
-            gap: 6px;
-            padding: 5px 12px;
-            border-radius: 12px 3px 12px 3px;
-            background: rgba(14, 9, 26, 0.78);
-            border: 1px solid rgba(168, 139, 250, 0.34);
-            color: #e2d4ff;
-            font-size: 0.78em;
+        .hero-logo-img,
+        .hero-logo-video {
+            width: 100%;
+            height: 100%;
+            object-fit: contain;
+            display: block;
+            transition: opacity 0.38s ease;
+        }
+
+        .hero-logo-img.is-fading,
+        .hero-logo-video.is-fading {
+            opacity: 0;
+        }
+
+        /* === APP STORE-STYLE EVENTS CARDS INSIDE GAME UPDATE MODAL === */
+        .update-events-section-title {
+            font-size: 1.08em;
             font-weight: bold;
+            color: #f4f0ff;
+            margin: 0 0 10px 0;
+            text-align: left;
         }
 
-        .hero-stat-pill b {
-            color: #ffd147;
+        .update-events-strip {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+            gap: 14px;
+            margin-bottom: 18px;
         }
 
-        .hero-stat-pill.hint-pill {
-            border-color: rgba(255, 209, 71, 0.42);
-            color: #ffe89e;
+        .update-event-item {
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+            text-decoration: none;
+            color: inherit;
+        }
+
+        .update-event-status {
+            font-size: 0.7em;
+            font-weight: 900;
+            letter-spacing: 0.7px;
+            text-transform: uppercase;
+            color: #4da6ff;
+            text-align: left;
+        }
+
+        .update-event-card {
+            position: relative;
+            width: 100%;
+            aspect-ratio: 16 / 10;
+            border-radius: 16px 6px 16px 6px;
+            overflow: hidden;
+            border: 1px solid rgba(226, 212, 255, 0.32);
+            background: #140f21;
+            box-shadow: 0 8px 22px rgba(0, 0, 0, 0.55);
+            transition: transform 0.18s ease, border-color 0.18s ease;
+        }
+
+        .update-event-item:hover .update-event-card {
+            transform: translateY(-3px);
+            border-color: #ffd147;
+        }
+
+        .update-event-card img {
+            position: absolute;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            display: block;
+        }
+
+        .update-event-overlay {
+            position: absolute;
+            inset: 0;
+            background: linear-gradient(180deg, rgba(10, 7, 18, 0.05) 0%, rgba(10, 7, 18, 0.52) 48%, rgba(10, 7, 18, 0.96) 100%);
+            display: flex;
+            flex-direction: column;
+            justify-content: flex-end;
+            padding: 12px 13px;
+            text-align: left;
+            box-sizing: border-box;
+        }
+
+        .update-event-badge {
+            font-size: 0.64em;
+            font-weight: 900;
+            letter-spacing: 0.8px;
+            text-transform: uppercase;
+            color: rgba(235, 226, 255, 0.85);
+            margin-bottom: 2px;
+        }
+
+        .update-event-title {
+            font-size: 0.94em;
+            font-weight: bold;
+            color: #ffffff;
+            line-height: 1.22;
+            margin-bottom: 3px;
+            text-shadow: 0 1px 4px rgba(0, 0, 0, 0.9);
+            display: -webkit-box;
+            -webkit-line-clamp: 2;
+            -webkit-box-orient: vertical;
+            overflow: hidden;
+        }
+
+        .update-event-desc {
+            font-size: 0.75em;
+            color: #d6ccf2;
+            line-height: 1.3;
+            display: -webkit-box;
+            -webkit-line-clamp: 2;
+            -webkit-box-orient: vertical;
+            overflow: hidden;
         }
 
         /* === REWORKED UNIFIED SEARCH & FILTER COMMAND BAR === */
@@ -1403,18 +1463,20 @@
         </aside>
 
         <div class="center-main-col" id="centerMainCol">
-            <div class="hero-showcase">
-                <div class="hero-eyebrow">✿ Community-Vetted Gaming Directory</div>
-                <h1>Guides, Codes, Assets & Mods</h1>
-                <p class="hero-subtitle">
-                    Pick any game below to open its hub, track active redeem codes, or submit community links to climb the contributor leaderboard.
-                </p>
-                <div class="hero-stats-strip">
-                    <span class="hero-stat-pill">🎮 <b id="heroStatGames">--</b> Games</span>
-                    <span class="hero-stat-pill">📚 <b id="heroStatResources">--</b> Resources</span>
-                    <span class="hero-stat-pill">🎟️ <b id="heroStatCodes">--</b> Active Codes</span>
-                    <span class="hero-stat-pill hint-pill">ⓘ Tap <b>Videos & Ratings</b> on any card to preview</span>
+            <div class="about-us hero-showcase" style="margin-top: 0;">
+                <div class="hero-media-stage" id="heroMediaStage">
+                    <img id="heroMediaImg" src="/Assets/nurture_icon.webp" alt="Nurture Showcase" class="hero-logo-img" referrerpolicy="no-referrer">
+                    <video id="heroMediaVideo" class="hero-logo-video" autoplay loop muted playsinline style="display:none;"></video>
                 </div>
+                <h1 style="font-size: 2.6em; margin: 0 0 10px 0;">
+                    Nurture
+                </h1>
+                <p style="font-size: 1.15em; color: #f4f0ff; margin: 0 0 6px 0; max-width: 680px; line-height: 1.45;">
+                    The Community Game Library for <b>Guides, Calculators & Tools, Active Redeem Codes, Datamined Assets, and Mods</b>.
+                </p>
+                <p style="font-size: 0.92em; color: #d0c2f7; margin: 0; max-width: 600px;">
+                    Select any game below to browse vetted resources or contribute your own links to earn leaderboard points!
+                </p>
             </div>
 
             <!-- Iwara-Style Expandable Changelog Box (Collapsed by Default) -->
@@ -1615,20 +1677,24 @@
         </div>
     </div>
 
-    <!-- Game Update Patch Notes Modal (With Update Banner / Screenshots) -->
+    <!-- Game Update Events & Patch Notes Modal -->
     <div id="appUpdateModal" class="modal-overlay">
-        <div class="modal-window" style="max-width: 640px;">
+        <div class="modal-window" style="max-width: 780px;">
             <button class="modal-close" onclick="document.getElementById('appUpdateModal').classList.remove('active')">×</button>
             <h2 class="modal-title" style="border:none; padding-bottom:0; margin-bottom: 5px;">
                 <span id="auGameName">Game</span>
             </h2>
-            <div style="display: flex; gap: 10px; align-items: center; margin-bottom: 14px; border-bottom: 1px solid rgba(157, 142, 199, 0.28); padding-bottom: 12px;">
-                <span class="status-badge badge-update" style="padding: 3px 10px; border-bottom: none;"><span class="badge-title" id="auVersion">Version 0.0.0</span></span>
+            <div style="display: flex; gap: 10px; align-items: center; margin-bottom: 16px; border-bottom: 1px solid rgba(157, 142, 199, 0.28); padding-bottom: 12px;">
+                <span class="status-badge badge-update" style="flex:none; max-width:none; padding: 4px 10px; border-bottom: none;"><span class="badge-title" style="font-size:10px; padding:0;" id="auVersion">Version</span></span>
                 <span style="font-family: monospace; color: #a99ec7; font-size: 0.85em;" id="auDate">Date</span>
             </div>
-            <!-- Update Banner / App Store Promotional Screenshots -->
-            <div id="auBannerContainer" style="display: none; margin-bottom: 16px;"></div>
-            <div id="auNotes" style="max-height: 360px; overflow-y: auto; color: #e5dcff; font-size: 0.95em; line-height: 1.6; white-space: pre-wrap; padding-right: 10px;"></div>
+
+            <!-- Live In-App / Steam Events Showcase -->
+            <div id="auEventsContainer" style="display: none;"></div>
+
+            <!-- Patch Notes Body -->
+            <div style="font-size: 0.85em; color: #d0c2f7; font-weight: bold; text-transform: uppercase; letter-spacing: 0.6px; margin-bottom: 6px;">Patch Notes</div>
+            <div id="auNotes" style="max-height: 260px; overflow-y: auto; color: #e5dcff; font-size: 0.92em; line-height: 1.6; white-space: pre-wrap; padding: 12px 14px; background: rgba(15, 10, 28, 0.72); border: 1px solid rgba(168, 139, 250, 0.25); border-radius: 14px 4px 14px 4px;"></div>
         </div>
     </div>
 
@@ -1763,6 +1829,19 @@
             <h2 class="modal-title">Suggest Data & Tag Updates</h2>
             
             <div class="modal-form-stack">
+                <div style="background: rgba(17, 13, 25, 0.85); border: 1px solid rgba(168, 139, 250, 0.28); border-radius: 16px 5px 16px 5px; padding: 12px 14px;">
+                    <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; margin-bottom:8px;">
+                        <span style="font-size:0.8em; font-weight:bold; color:#d0c2f7; text-transform:uppercase;">Game Icon Refresh</span>
+                        <button type="button" id="editIconRefreshBtn" class="btn-floral pollen" style="min-height:30px; padding:4px 12px; font-size:0.78em;" onclick="fetchFreshIconForEditModal()">
+                            🔄 Refresh Store Icon
+                        </button>
+                    </div>
+                    <div style="display:flex; align-items:center; gap:10px;">
+                        <img id="editIconPreview" src="/Assets/placeholder.webp" style="width:52px; height:52px; border-radius:12px 4px 12px 4px; object-fit:cover; border:1px solid rgba(255,209,71,0.45); flex-shrink:0;">
+                        <input type="url" id="editIconUrl" class="floral-input" placeholder="Icon URL (Click Refresh Store Icon or paste URL)" oninput="if(this.value.startsWith('http')) document.getElementById('editIconPreview').src=this.value">
+                    </div>
+                    <div id="editIconChoices" style="display:none; flex-wrap:wrap; gap:8px; margin-top:10px;"></div>
+                </div>
                 <input type="text" id="editTrailer" class="floral-input" placeholder="Fallback Trailer Video ID or URL (Optional)">
                 <input type="url" id="editYoutubeChannel" class="floral-input" placeholder="Official YouTube Channel URL (e.g. https://www.youtube.com/@HonkaiStarRail)">
 
@@ -2105,88 +2184,140 @@
             return `${months[d.getMonth()]} ${d.getDate()}, ${d.getFullYear()}`;
         };
 
-        function openAppUpdateModal(gameId) {
+        // --- HERO IMGUR ALBUM ROTATOR (5s INTERVAL WHEN > 1 ITEM) ---
+        let heroAlbumItems = [];
+        let heroAlbumIdx = 0;
+        let heroRotateTimer = null;
+
+        function renderHeroMediaItem(item) {
+            const imgEl = document.getElementById('heroMediaImg');
+            const vidEl = document.getElementById('heroMediaVideo');
+            if (!imgEl || !vidEl || !item || !item.url) return;
+
+            if (item.type === 'video') {
+                imgEl.style.display = 'none';
+                vidEl.classList.add('is-fading');
+                vidEl.style.display = 'block';
+                setTimeout(() => {
+                    vidEl.src = item.url;
+                    vidEl.play().catch(() => {});
+                    vidEl.classList.remove('is-fading');
+                }, 180);
+            } else {
+                vidEl.pause();
+                vidEl.style.display = 'none';
+                imgEl.classList.add('is-fading');
+                imgEl.style.display = 'block';
+                setTimeout(() => {
+                    imgEl.src = item.url;
+                    imgEl.classList.remove('is-fading');
+                }, 180);
+            }
+        }
+
+        async function initHeroAlbumRotator() {
+            try {
+                const data = await window.fetchWithLocalCache('/api/hero-media', 'nurture_cache_hero_imgur_J4BrppW', 15 * 60 * 1000);
+                if (!data || !Array.isArray(data.items) || data.items.length === 0) return;
+
+                heroAlbumItems = data.items;
+                heroAlbumIdx = 0;
+                renderHeroMediaItem(heroAlbumItems[0]);
+
+                if (heroRotateTimer) clearInterval(heroRotateTimer);
+                if (heroAlbumItems.length > 1) {
+                    heroRotateTimer = setInterval(() => {
+                        if (document.visibilityState !== 'visible') return;
+                        if (document.body.classList.contains('low-spec-mode')) return;
+                        heroAlbumIdx = (heroAlbumIdx + 1) % heroAlbumItems.length;
+                        renderHeroMediaItem(heroAlbumItems[heroAlbumIdx]);
+                    }, 5000);
+                }
+            } catch (e) {}
+        }
+
+        // --- APP STORE-STYLE EVENTS + PATCH NOTES MODAL ---
+        async function openAppUpdateModal(gameId) {
             const game = allGames.find(g => g.id === gameId);
             if (!game) return;
+
             document.getElementById('auGameName').textContent = game.name;
-            document.getElementById('auVersion').textContent = game.latest_version ? `v${game.latest_version}` : 'Update';
+            document.getElementById('auVersion').textContent = game.latest_version ? `v${game.latest_version}` : 'Game Update';
             const d = new Date(game.last_major_update_date);
             document.getElementById('auDate').textContent = !isNaN(d.getTime()) ? formatBadgeDate(d.getTime()) : '';
 
-            const rawNotes = game.latest_patch_notes || 'No patch notes provided by developer.';
-            const imgRegex = /(https?:\/\/[^\s<>"']+\.(?:png|jpe?g|webp|gif)(?:\?[^\s<>"']*)?)/gi;
-            const attachedNoteImages = [...rawNotes.matchAll(imgRegex)].map(m => m[1]);
-            if (game.update_banner_url) attachedNoteImages.unshift(game.update_banner_url);
-            const uniqueUpdateImgs = [...new Set(attachedNoteImages)];
+            const eventsBox = document.getElementById('auEventsContainer');
+            const notesEl = document.getElementById('auNotes');
 
-            // Only show banner container if the update message itself has attached update images
-            const bannerBox = document.getElementById('auBannerContainer');
-            if (bannerBox) {
-                if (uniqueUpdateImgs.length > 0) {
-                    bannerBox.style.display = 'block';
-                    bannerBox.innerHTML = `
-                        <div style="display:flex; gap:10px; overflow-x:auto; padding-bottom:6px;">
-                            ${uniqueUpdateImgs.map(imgUrl => `
-                                <img src="${escapeHtml(imgUrl)}" alt="Update Attachment" style="max-height:200px; width:auto; border-radius:14px 4px 14px 4px; border:1px solid rgba(255, 209, 71, 0.45); object-fit:cover; flex-shrink:0;" onerror="this.style.display='none'">
-                            `).join('')}
-                        </div>
-                    `;
-                } else {
-                    bannerBox.style.display = 'none';
-                    bannerBox.innerHTML = '';
+            const renderEventsAndNotes = (payload) => {
+                if (payload.version) document.getElementById('auVersion').textContent = `v${payload.version}`;
+                if (payload.date) {
+                    const pd = new Date(payload.date);
+                    if (!isNaN(pd.getTime())) document.getElementById('auDate').textContent = formatBadgeDate(pd.getTime());
                 }
-            }
 
-            // Strip raw image URLs from text body since they are rendered cleanly in bannerBox above
-            const cleanedText = rawNotes.replace(imgRegex, '').trim() || rawNotes;
-            document.getElementById('auNotes').textContent = cleanedText;
+                const eventsList = Array.isArray(payload.events) ? payload.events : [];
+                if (eventsBox) {
+                    if (eventsList.length > 0) {
+                        eventsBox.style.display = 'block';
+                        eventsBox.innerHTML = `
+                            <div class="update-events-section-title">Events</div>
+                            <div class="update-events-strip">
+                                ${eventsList.map(ev => `
+                                    <a href="${escapeHtml(ev.sourceUrl || '#')}" target="_blank" rel="noopener noreferrer" class="update-event-item">
+                                        <span class="update-event-status">${escapeHtml(ev.status || 'NOW AVAILABLE')}</span>
+                                        <div class="update-event-card">
+                                            <img src="${escapeHtml(ev.artworkUrl)}" alt="${escapeHtml(ev.title)}" loading="lazy" referrerpolicy="no-referrer" onerror="this.src='/Assets/placeholder.webp'">
+                                            <div class="update-event-overlay">
+                                                <div class="update-event-badge">${escapeHtml(ev.badge || 'MAJOR UPDATE')}</div>
+                                                <div class="update-event-title">${escapeHtml(ev.title)}</div>
+                                                ${ev.summary ? `<div class="update-event-desc">${escapeHtml(ev.summary)}</div>` : ''}
+                                            </div>
+                                        </div>
+                                    </a>
+                                `).join('')}
+                            </div>
+                        `;
+                    } else if (payload.update_banner_url) {
+                        eventsBox.style.display = 'block';
+                        eventsBox.innerHTML = `
+                            <div style="margin-bottom:14px;">
+                                <img src="${escapeHtml(payload.update_banner_url)}" alt="Update Banner" style="max-height:200px; width:100%; object-fit:cover; border-radius:14px 4px 14px 4px; border:1px solid rgba(255,209,71,0.45);" onerror="this.style.display='none'">
+                            </div>
+                        `;
+                    } else {
+                        eventsBox.style.display = 'none';
+                        eventsBox.innerHTML = '';
+                    }
+                }
+
+                const rawNotes = payload.notes || 'No patch notes provided by the developer yet.';
+                notesEl.textContent = rawNotes;
+            };
+
+            // Show immediate local state while fetching fresh App Store / Steam events
+            renderEventsAndNotes({
+                version: game.latest_version,
+                date: game.last_major_update_date,
+                notes: game.latest_patch_notes || 'Loading latest events and patch notes...',
+                update_banner_url: game.update_banner_url,
+                events: game.app_events || []
+            });
             document.getElementById('appUpdateModal').classList.add('active');
-        }
 
-        async function openGameEditsModal(gameId) {
-            const game = allGames.find(g => g.id === gameId);
-            if (!game) return;
-            document.getElementById('geGameName').textContent = game.name;
-            document.getElementById('gameEditsModal').classList.add('active');
-            
-            const content = document.getElementById('geContent');
-            content.innerHTML = '<p style="color:#a99ec7; text-align:center;">Loading recent edits...</p>';
-            
             try {
-                const history = await window.fetchWithLocalCache(
-                    `/api/history/game/${encodeURIComponent(gameId)}`,
-                    `nurture_cache_edits_v2_${gameId}`,
-                    3 * 60 * 1000
+                const liveData = await window.fetchWithLocalCache(
+                    `/api/games/${encodeURIComponent(gameId)}/updates`,
+                    `nurture_cache_updates_v2_${gameId}`,
+                    30 * 60 * 1000
                 );
-                if (!history || history.length === 0) {
-                    content.innerHTML = '<p style="color:#a99ec7; text-align:center;">No recent community edits found for this game yet.</p>';
-                    return;
+                if (liveData) {
+                    game.app_events = liveData.events || [];
+                    if (liveData.notes) game.latest_patch_notes = liveData.notes;
+                    if (liveData.version) game.latest_version = liveData.version;
+                    renderEventsAndNotes(liveData);
                 }
-
-                content.innerHTML = history.map(h => {
-                    const date = new Date(h.submittedAt || h.createdAt || h.date || Date.now()).toLocaleDateString();
-                    const actionLabels = { CREATE: 'Added', EDIT: 'Updated', DELETE: 'Removed' };
-                    const friendlyAction = actionLabels[h.actionType] || h.actionType || 'Updated';
-                    const targetTitle = h.targetIdentifier || h.data?.title || h.data?.name || h.data?.code || h.itemCategory;
-                    const msg = h.data?.commitMessage || `${friendlyAction} ${targetTitle}`;
-                    const tabMap = { 'Guide': 'guides', 'Asset': 'assets', 'Community': 'communities', 'Lore': 'lore', 'LoreChapter': 'lore', 'LoreNode': 'lore', 'LoreEdge': 'lore', 'Mod': 'mods', 'Coupon': 'overview', 'Game': 'overview' };
-                    const tab = tabMap[h.itemCategory] || 'overview';
-                    const link = `/games/${encodeURIComponent(gameId)}?tab=${tab}`;
-
-                    return `
-                    <a href="${link}" class="floral-mail-card" style="display:block; text-decoration:none; color:white;">
-                        <div style="display:flex; justify-content:space-between; font-size:0.85em; color:#a99ec7; margin-bottom:8px; gap:8px; flex-wrap:wrap;">
-                            <div><strong style="color:#ffd147;">${escapeHtml(h.submitterUsername || 'Contributor')}</strong> • ${escapeHtml(friendlyAction)} in <b>${escapeHtml(h.itemCategory)}</b></div>
-                            <span>${date}</span>
-                        </div>
-                        <div style="font-weight:bold; color:#e2d4ff; font-size:0.95em; margin-bottom:4px;">${escapeHtml(targetTitle)}</div>
-                        <div style="color:#c4b5e8; font-size:0.88em; border-left: 2px solid #a88bfa; padding-left: 10px;">${escapeHtml(msg)}</div>
-                    </a>
-                    `;
-                }).join('');
-            } catch (e) {
-                content.innerHTML = '<p style="color:#ff5555; text-align:center;">Failed to load recent edits.</p>';
-            }
+            } catch (e) {}
         }
 
         const searchInput = document.getElementById('searchInput');
@@ -2713,7 +2844,7 @@
                             <span>Videos & Ratings</span>
                         </button>
                         ${badgesHtml}
-                    `;
+                    `; 
                     
                     const starBtn = gridItem.querySelector('.star-btn');
                     starBtn.addEventListener('click', async (e) => {
@@ -2788,6 +2919,7 @@
 
         document.addEventListener('DOMContentLoaded', () => {
             fetchInitialData();
+            initHeroAlbumRotator();
             
             // Attach Tag Filter Listener
             // const tagFilter = document.getElementById('tagFilter');
@@ -3050,6 +3182,44 @@
 
             const ytChanInput = document.getElementById('editYoutubeChannel');
             if (ytChanInput) ytChanInput.value = currentGameForModal.youtube_channel_url || '';
+            
+            const iconInput = document.getElementById('editIconUrl');
+            const iconPreview = document.getElementById('editIconPreview');
+            const iconChoices = document.getElementById('editIconChoices');
+            if (iconInput) iconInput.value = currentGameForModal.banner_url || '';
+            if (iconPreview) iconPreview.src = currentGameForModal.banner_url || '/Assets/placeholder.webp';
+            if (iconChoices) { iconChoices.style.display = 'none'; iconChoices.innerHTML = ''; }
+
+            async function fetchFreshIconForEditModal() {
+                if (!currentGameForModal || !currentGameForModal.id) return;
+                const btn = document.getElementById('editIconRefreshBtn');
+                const choicesBox = document.getElementById('editIconChoices');
+                if (btn) { btn.disabled = true; btn.textContent = '⏳ Fetching...'; }
+                try {
+                    const res = await fetch(`/api/games/${encodeURIComponent(currentGameForModal.id)}/icon-lookup`);
+                    const data = await res.json();
+                    const list = Array.isArray(data.candidates) ? data.candidates : [];
+                    if (list.length === 0) {
+                        window.showCustomAlert('Could not find a newer icon on Apple App Store or Steam. You can still paste a direct image URL.', 'No Store Icon Found');
+                    } else {
+                        document.getElementById('editIconUrl').value = list[0].url;
+                        document.getElementById('editIconPreview').src = list[0].url;
+                        if (choicesBox) {
+                            choicesBox.style.display = 'flex';
+                            choicesBox.innerHTML = list.map(c => `
+                                <button type="button" class="tag-pill" style="display:inline-flex; align-items:center; gap:6px;" onclick="document.getElementById('editIconUrl').value='${escapeHtml(c.url)}'; document.getElementById('editIconPreview').src='${escapeHtml(c.url)}';">
+                                    <img src="${escapeHtml(c.url)}" style="width:22px; height:22px; border-radius:5px; object-fit:cover;">
+                                    <span>${escapeHtml(c.source)}</span>
+                                </button>
+                            `).join('');
+                        }
+                    }
+                } catch (e) {
+                    window.showCustomAlert('Failed to fetch store icons.', 'Lookup Error');
+                } finally {
+                    if (btn) { btn.disabled = false; btn.textContent = '🔄 Refresh Store Icon'; }
+                }
+            }
         }
 
         async function submitInfoEdit() {
@@ -3081,6 +3251,7 @@
                     tags: combinedTags,
                     age: document.getElementById('editAge').value,
                     commitMessage: commitMsg,
+                    banner_url: document.getElementById('editIconUrl')?.value.trim() || undefined,
                     youtube_channel_url: document.getElementById('editYoutubeChannel')?.value.trim() || undefined
                 }
             };
