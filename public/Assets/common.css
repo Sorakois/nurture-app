@@ -1512,6 +1512,49 @@ body.theme-contrast .item-title {
     text-decoration: underline;
 }
 
+/* Theme Support for Quick-Jump Rail, Compact Hero & Card Info Button */
+body.theme-light .quick-jump-card {
+    background: linear-gradient(165deg, #ffffff 0%, #f3ecff 100%) !important;
+    border-color: rgba(104, 70, 198, 0.35) !important;
+    box-shadow: 0 8px 24px rgba(59, 35, 120, 0.12) !important;
+}
+
+body.theme-light .qj-item-row,
+body.theme-light .hero-stat-pill,
+body.theme-light .rail-restore-btn {
+    background: #f8f5ff !important;
+    color: #1c1236 !important;
+    border-color: rgba(104, 70, 198, 0.35) !important;
+}
+
+body.theme-light .qj-item-name,
+body.theme-light .hero-subtitle {
+    color: #231447 !important;
+}
+
+body.theme-light .hero-showcase h1 {
+    background: linear-gradient(135deg, #3b2378 0%, #6846c6 60%, #b87300 100%) !important;
+    -webkit-background-clip: text !important;
+    -webkit-text-fill-color: transparent !important;
+}
+
+body.theme-light .card-info-btn {
+    background: linear-gradient(135deg, #ebe2ff 0%, #dcd0fa 100%) !important;
+    color: #2a1859 !important;
+    border-color: rgba(104, 70, 198, 0.45) !important;
+}
+
+body.theme-contrast .quick-jump-card,
+body.theme-contrast .qj-item-row,
+body.theme-contrast .hero-stat-pill,
+body.theme-contrast .rail-restore-btn,
+body.theme-contrast .card-info-btn {
+    background: #000000 !important;
+    color: #ffffff !important;
+    border: 2px solid #ffd147 !important;
+    box-shadow: none !important;
+}
+
 /* 5. Skip to Main Content Link & Universal Keyboard Focus Ring */
 .skip-to-content-link {
     position: fixed;
