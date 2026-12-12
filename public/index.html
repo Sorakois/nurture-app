@@ -269,27 +269,33 @@
         .hero-media-stage {
             position: relative;
             width: 100%;
-            max-width: 680px;
-            height: 210px;
-            margin: 0 auto 14px auto;
+            max-width: 760px;
+            height: 275px;
+            margin: 0 auto 16px auto;
             display: flex;
             align-items: center;
             justify-content: center;
-            border-radius: 18px 6px 18px 6px;
-            border: 1px solid rgba(255, 209, 71, 0.35);
-            background: rgba(12, 8, 22, 0.72);
-            box-shadow: 0 10px 26px rgba(0, 0, 0, 0.45);
+            border-radius: 20px 6px 20px 6px;
+            border: 1.5px solid rgba(255, 209, 71, 0.42);
+            background: rgba(12, 8, 22, 0.78);
+            box-shadow: 0 10px 28px rgba(0, 0, 0, 0.5);
             overflow: hidden;
         }
 
-        .hero-logo-img,
-        .hero-logo-video {
-            width: 100%;
-            height: 100%;
-            object-fit: cover;
-            object-position: center;
+        #heroMediaImg,
+        #heroMediaVideo,
+        .hero-media-stage .hero-logo-img,
+        .hero-media-stage .hero-logo-video {
+            width: 100% !important;
+            height: 100% !important;
+            max-width: none !important;
+            max-height: none !important;
+            margin: 0 !important;
+            padding: 0 !important;
+            object-fit: contain !important;
+            object-position: center !important;
             display: block;
-            transition: opacity 0.38s ease;
+            transition: opacity 0.35s ease;
         }
 
         .hero-logo-img.is-fading,
@@ -1071,29 +1077,7 @@
             border-color: #ffd147;
         }
 
-        /* === HERO SHOWCASE & IWARA-STYLE CHANGELOG === */
-        .hero-showcase {
-            display: flex;
-            flex-direction: column;
-            align-items: center;
-            justify-content: center;
-            text-align: center;
-            padding: 28px 24px 20px 24px;
-            margin: 22px auto 0 auto;
-            background: radial-gradient(circle at 50% 0%, rgba(157, 142, 199, 0.22) 0%, rgba(30, 25, 43, 0.75) 70%);
-            border: 1px solid rgba(157, 142, 199, 0.3);
-            border-radius: 28px 10px 0 0;
-            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
-        }
-
-        .hero-logo-img {
-            width: 112px;
-            height: 112px;
-            object-fit: contain;
-            margin-bottom: 12px;
-        }
-
-        /* Iwara-Style Collapsible Changelog Box Below Hero */
+        /* Collapsible Changelog Box Below Hero */
         .changelog-panel {
             background: rgba(20, 16, 31, 0.92);
             border: 1px solid rgba(157, 142, 199, 0.3);
@@ -1388,7 +1372,9 @@
                 margin-top: 14px;
             }
 
-            .hero-media-stage { height: 145px; }
+            .hero-media-stage {
+                height: 190px;
+            }
 
             .about-us h1 {
                 font-size: 2em;
