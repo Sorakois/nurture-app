@@ -318,31 +318,41 @@ const ensureDefaultMobileTag = async (games) => {
     }
 };
 
-// --- APP STORE MAJOR UPDATE DETECTOR (EXCLUDES BUG FIXES) ---
-const isMajorAppStoreUpdate = (appData) => {
+const parseMajorMinor = (ver = '') => {
+    const parts = String(ver || '').trim().split('.').map(p => parseInt(p.replace(/\D/g, ''), 10)).filter(n => !isNaN(n));
+    if (parts.length === 0) return null;
+    return [parts[0], parts[1] || 0];
+};
+
+const isNewerMajorMinor = (newVer, oldVer) => {
+    const n = parseMajorMinor(newVer);
+    const o = parseMajorMinor(oldVer);
+    if (!n) return false;
+    if (!o) return true;
+    return n[0] > o[0] || (n[0] === o[0] && n[1] > o[1]);
+};
+
+// --- APP STORE MAJOR UPDATE DETECTOR (EXCLUDES TINY HOTFIXES ON SAME MINOR VERSION) ---
+const isMajorAppStoreUpdate = (appData, previousVersion = '') => {
     if (!appData || !appData.currentVersionReleaseDate) return false;
     const version = (appData.version || '').trim();
     const notes = (appData.releaseNotes || '').trim();
 
-    // 1. Check if the patch notes are purely generic bug-fix/stability text
-    const bugFixOnlyRegex = /^(?:[-•*]\s*)?(?:minor\s+|various\s+|general\s+)?(?:bug\s*fix(?:es)?|issue\s*fix(?:es)?|fixed\s+(?:an?\s+|some\s+)?(?:bug|issue|crash|error)s?|stability\s+improvements?|performance\s+improvements?|optimization|text\s+fixes)(?:\s+and\s+(?:stability|performance|minor)\s+improvements?)*[\s.!]*$/i;
-    const hasContentKeywords = /\b(new|event|character|hero|cookie|chapter|story|season|banner|mode|collab|anniversary|feature|stage|boss|level|system|rework|balance|expansion|outfit|skin|costume|weapon|update\s+\d)\b/i.test(notes);
-
-    // Parse semantic version parts (e.g. "2.4.0" -> [2, 4, 0])
-    const verParts = version.split('.').map(p => parseInt(p.replace(/\D/g, ''), 10)).filter(n => !isNaN(n));
-    const isZeroPatchVer = verParts.length >= 2 && (verParts.length === 2 || verParts[2] === 0);
-
-    // Exclude if notes explicitly look like a minor bug fix and don't mention content
-    if (notes.length > 0 && notes.length < 180 && bugFixOnlyRegex.test(notes) && !isZeroPatchVer) {
-        return false;
-    }
-
-    // Include if version is a major/minor ".0" release OR patch notes describe new content
-    if (isZeroPatchVer || hasContentKeywords || notes.length >= 180) {
+    // Always accept if the major or minor version incremented (e.g. 4.6.x -> 4.7.x)
+    if (previousVersion && isNewerMajorMinor(version, previousVersion)) {
         return true;
     }
 
-    return false;
+    const bugFixOnlyRegex = /^(?:[-•*]\s*)?(?:minor\s+|various\s+|general\s+)?(?:bug\s*fix(?:es)?|issue\s*fix(?:es)?|fixed\s+(?:an?\s+|some\s+)?(?:bug|issue|crash|error)s?|stability\s+improvements?|performance\s+improvements?|optimization|text\s+fixes)(?:\s+and\s+(?:stability|performance|minor)\s+improvements?)*[\s.!]*$/i;
+    const hasContentKeywords = /\b(new|event|character|hero|cookie|chapter|story|season|banner|mode|collab|anniversary|feature|stage|boss|level|system|rework|balance|expansion|outfit|skin|costume|weapon|update\s+\d)\b/i.test(notes);
+
+    const verParts = version.split('.').map(p => parseInt(p.replace(/\D/g, ''), 10)).filter(n => !isNaN(n));
+    const isZeroPatchVer = verParts.length >= 2 && (verParts.length === 2 || verParts[2] === 0);
+
+    if (notes.length > 0 && notes.length < 180 && bugFixOnlyRegex.test(notes) && !isZeroPatchVer) {
+        return false;
+    }
+    return isZeroPatchVer || hasContentKeywords || notes.length >= 180;
 };
 
 // Smart App Store matcher that prevents spin-offs/sequels (e.g. "Origin") from overwriting base games
@@ -410,6 +420,7 @@ const findBestAppStoreMatch = (results, targetGame, allGames = []) => {
     return bestMatch;
 };
 
+// Extracts clean text and attached images from Steam BBCode patch notes
 const parseSteamAnnouncement = (rawContents = '') => {
     const clanImgRegex = /\{STEAM_CLAN_IMAGE\}\/([^\s\[\]"'<>]+)/gi;
     const attachedImages = [];
@@ -435,7 +446,6 @@ const parseSteamAnnouncement = (rawContents = '') => {
     };
 };
 
-// Detects major Steam updates/events while filtering out tiny hotfix notes
 const isMajorSteamAnnouncement = (item) => {
     if (!item || !item.title) return false;
     const title = item.title.trim();
@@ -446,8 +456,8 @@ const isMajorSteamAnnouncement = (item) => {
     return majorKeywords || (item.contents || '').length >= 300;
 };
 
-// Syncs one game against Apple App Store (Mobile/Cross-Platform) and/or Steam News API (PC/Cross-Platform)
-const syncSingleGameUpdate = async (g, allGames) => {
+// Syncs one game using pre-fetched batch Apple data (or fallback search) + Steam News API
+const syncSingleGameUpdate = async (g, allGames, appleByTrackId = new Map()) => {
     const gTags = Array.isArray(g.tags) ? g.tags : [];
     const isPcOnly = gTags.includes('PC') && !gTags.includes('Mobile') && !gTags.includes('PC+Mobile');
     const isMobileOnly = gTags.includes('Mobile') && !gTags.includes('PC') && !gTags.includes('PC+Mobile');
@@ -457,14 +467,21 @@ const syncSingleGameUpdate = async (g, allGames) => {
     let foundUpdate = false;
     let bestUpdateMs = g.last_major_update_date ? new Date(g.last_major_update_date).getTime() : 0;
 
-    // 1. Check Apple App Store for Mobile & PC+Mobile games
+    // 1. Apple App Store (Uses 1-call batch lookup first; only hits /search if trackId is missing)
     if (!isPcOnly && g.name) {
         try {
-            const searchTerm = normalizeGameTitle(g.name) === 'the seven deadly sins'
-                ? 'The Seven Deadly Sins Grand Cross'
-                : g.name;
-            const res = await axios.get(`https://itunes.apple.com/search?term=${encodeURIComponent(searchTerm)}&entity=software&limit=8`, { timeout: 3000 });
-            const appData = findBestAppStoreMatch(res.data?.results || [], g, allGames);
+            let appData = g.app_store_track_id ? appleByTrackId.get(String(g.app_store_track_id)) : null;
+
+            if (!appData) {
+                const searchTerm = normalizeGameTitle(g.name) === 'the seven deadly sins'
+                    ? 'The Seven Deadly Sins Grand Cross'
+                    : g.name;
+                const res = await axios.get(
+                    `https://itunes.apple.com/search?term=${encodeURIComponent(searchTerm)}&country=us&entity=software&limit=8&t=${Date.now()}`,
+                    { timeout: 3500 }
+                );
+                appData = findBestAppStoreMatch(res.data?.results || [], g, allGames);
+            }
 
             if (appData) {
                 updates.app_store_track_id = appData.trackId;
@@ -479,10 +496,11 @@ const syncSingleGameUpdate = async (g, allGames) => {
                     : (Array.isArray(appData.ipadScreenshotUrls) ? appData.ipadScreenshotUrls.slice(0, 5) : []);
                 if (shots.length > 0) updates.promo_images = shots;
 
-                if (isMajorAppStoreUpdate(appData)) {
+                if (isMajorAppStoreUpdate(appData, g.latest_version)) {
                     const releaseMs = new Date(appData.currentVersionReleaseDate).getTime();
-                    if (!isNaN(releaseMs) && releaseMs >= bestUpdateMs) {
-                        bestUpdateMs = releaseMs;
+                    const versionChanged = appData.version && appData.version !== g.latest_version;
+                    if ((!isNaN(releaseMs) && releaseMs > bestUpdateMs) || versionChanged) {
+                        if (!isNaN(releaseMs)) bestUpdateMs = releaseMs;
                         updates.last_major_update_date = appData.currentVersionReleaseDate;
                         updates.latest_version = appData.version;
                         updates.latest_patch_notes = appData.releaseNotes || 'No specific patch notes provided.';
@@ -493,7 +511,7 @@ const syncSingleGameUpdate = async (g, allGames) => {
         } catch (e) {}
     }
 
-    // 2. Check Steam Official Community Announcements for PC & PC+Mobile games
+    // 2. Steam Official Announcements for PC & PC+Mobile games
     if (!isMobileOnly && g.name) {
         try {
             let steamAppId = g.steam_app_id || null;
@@ -535,10 +553,10 @@ const syncSingleGameUpdate = async (g, allGames) => {
     }
 
     await Game.collection.updateOne({ id: g.id }, { $set: updates });
-    return { id: g.id, updated: foundUpdate };
+    return { id: g.id, updated: foundUpdate, version: updates.latest_version || g.latest_version || null };
 };
 
-// Protected Cron Endpoint: Refreshes stale games in parallel batches (Apple App Store + Steam News)
+// Protected Cron Endpoint: Refreshes stale games via 1 batched Apple Lookup + Steam News
 app.get('/api/cron/sync-updates', async (req, res) => {
     const cronSecret = process.env.CRON_SECRET;
     const authHeader = req.headers.authorization || '';
@@ -551,7 +569,9 @@ app.get('/api/cron/sync-updates', async (req, res) => {
     try {
         const SIX_HOURS = 6 * 60 * 60 * 1000;
         const now = Date.now();
-        const batchSize = Math.min(20, Math.max(1, parseInt(req.query.limit) || 15));
+        const forceAll = req.query.force === '1';
+        const cached = req.query.force === '1' ? null : getCached(cacheKey);
+        const batchSize = Math.min(40, Math.max(1, parseInt(req.query.limit) || 25));
 
         const allGames = await Game.collection.find(
             {},
@@ -559,15 +579,15 @@ app.get('/api/cron/sync-updates', async (req, res) => {
                 projection: {
                     id: 1, name: 1, tags: 1, banner_url: 1,
                     app_store_track_id: 1, steam_app_id: 1,
-                    app_store_checked_at: 1, last_major_update_date: 1
+                    latest_version: 1, app_store_checked_at: 1, last_major_update_date: 1
                 }
             }
         ).toArray();
 
-        // Pick oldest-checked games first so every game rotates reliably every 6-12 hours
         const staleGames = allGames
             .filter(g => {
                 if (!g.name) return false;
+                if (forceAll) return true;
                 const lastChecked = g.app_store_checked_at ? new Date(g.app_store_checked_at).getTime() : 0;
                 return (now - lastChecked) > SIX_HOURS;
             })
@@ -578,11 +598,25 @@ app.get('/api/cron/sync-updates', async (req, res) => {
             })
             .slice(0, batchSize);
 
+        // Fetch ALL known Apple trackIds in a SINGLE cache-busted batch request (avoids 20 req/min throttle)
+        const appleByTrackId = new Map();
+        const knownTrackIds = [...new Set(staleGames.map(g => g.app_store_track_id).filter(Boolean))];
+        if (knownTrackIds.length > 0) {
+            try {
+                const batchRes = await axios.get(
+                    `https://itunes.apple.com/lookup?id=${knownTrackIds.join(',')}&country=us&t=${Date.now()}`,
+                    { timeout: 4500 }
+                );
+                (batchRes.data?.results || []).forEach(item => {
+                    if (item && item.trackId) appleByTrackId.set(String(item.trackId), item);
+                });
+            } catch (e) {}
+        }
+
         const results = [];
-        // Process in chunks of 5 concurrently to stay well under Vercel's 10s maxDuration
-        for (let i = 0; i < staleGames.length; i += 5) {
-            const chunk = staleGames.slice(i, i + 5);
-            const settled = await Promise.allSettled(chunk.map(g => syncSingleGameUpdate(g, allGames)));
+        for (let i = 0; i < staleGames.length; i += 4) {
+            const chunk = staleGames.slice(i, i + 4);
+            const settled = await Promise.allSettled(chunk.map(g => syncSingleGameUpdate(g, allGames, appleByTrackId)));
             settled.forEach(r => {
                 if (r.status === 'fulfilled') results.push(r.value);
             });
@@ -596,6 +630,7 @@ app.get('/api/cron/sync-updates', async (req, res) => {
             success: true,
             checked: results.length,
             updatedCount: results.filter(r => r.updated).length,
+            updatedGames: results.filter(r => r.updated),
             remainingStale: Math.max(0, allGames.filter(g => !g.app_store_checked_at || (now - new Date(g.app_store_checked_at).getTime()) > SIX_HOURS).length - results.length)
         });
     } catch (err) {
@@ -1180,45 +1215,64 @@ app.get('/api/games/:id/updates', async (req, res) => {
         let latestNotes = game.latest_patch_notes || '';
         const dbUpdates = {};
 
-        if ((now - lastChecked) > SIX_HOURS || events.length === 0 || !latestNotes) {
+        const forceRefresh = req.query.force === '1';
+        if (forceRefresh || (now - lastChecked) > SIX_HOURS || events.length === 0 || !latestNotes) {
             dbUpdates.updates_checked_at = new Date().toISOString();
             const gTags = Array.isArray(game.tags) ? game.tags : [];
             const isPcOnly = gTags.includes('PC') && !gTags.includes('Mobile') && !gTags.includes('PC+Mobile');
             const isMobileOnly = gTags.includes('Mobile') && !gTags.includes('PC') && !gTags.includes('PC+Mobile');
             const freshEvents = [];
+            let bestUpdateMs = lastUpdateDate ? new Date(lastUpdateDate).getTime() : 0;
 
-            // 1. Apple App Store In-App Events & Release Notes
+            // 1. Apple App Store Lookup (Always refreshes version & releaseNotes when stale) + In-App Events
             if (!isPcOnly && game.name) {
                 try {
                     let trackId = game.app_store_track_id;
                     let appleMatch = null;
-                    if (!trackId) {
+
+                    if (trackId) {
+                        const lRes = await axios.get(
+                            `https://itunes.apple.com/lookup?id=${encodeURIComponent(trackId)}&country=us&t=${Date.now()}`,
+                            { timeout: 3500 }
+                        );
+                        appleMatch = lRes.data?.results && lRes.data.results[0];
+                    } else {
                         const searchTerm = normalizeGameTitle(game.name) === 'the seven deadly sins'
                             ? 'The Seven Deadly Sins Grand Cross'
                             : game.name;
-                        const sRes = await axios.get(`https://itunes.apple.com/search?term=${encodeURIComponent(searchTerm)}&entity=software&limit=8`, { timeout: 3000 });
+                        const sRes = await axios.get(
+                            `https://itunes.apple.com/search?term=${encodeURIComponent(searchTerm)}&country=us&entity=software&limit=8&t=${Date.now()}`,
+                            { timeout: 3500 }
+                        );
                         appleMatch = findBestAppStoreMatch(sRes.data?.results || [], game, []);
                         if (appleMatch && appleMatch.trackId) {
                             trackId = appleMatch.trackId;
                             dbUpdates.app_store_track_id = trackId;
                         }
-                    } else if (!latestNotes) {
-                        const lRes = await axios.get(`https://itunes.apple.com/lookup?id=${trackId}`, { timeout: 3000 });
-                        appleMatch = lRes.data?.results && lRes.data.results[0];
                     }
 
                     if (appleMatch) {
-                        if (appleMatch.releaseNotes) {
-                            latestNotes = appleMatch.releaseNotes;
-                            dbUpdates.latest_patch_notes = latestNotes;
-                        }
-                        if (appleMatch.version) {
-                            latestVersion = appleMatch.version;
-                            dbUpdates.latest_version = latestVersion;
-                        }
-                        if (appleMatch.currentVersionReleaseDate) {
-                            lastUpdateDate = appleMatch.currentVersionReleaseDate;
-                            dbUpdates.last_major_update_date = lastUpdateDate;
+                        const appleReleaseMs = appleMatch.currentVersionReleaseDate
+                            ? new Date(appleMatch.currentVersionReleaseDate).getTime()
+                            : 0;
+                        const isNewerApple = (appleMatch.version && appleMatch.version !== latestVersion) ||
+                                             (!isNaN(appleReleaseMs) && appleReleaseMs > bestUpdateMs) ||
+                                             !latestNotes;
+
+                        if (isNewerApple && isMajorAppStoreUpdate(appleMatch, latestVersion)) {
+                            if (!isNaN(appleReleaseMs)) bestUpdateMs = appleReleaseMs;
+                            if (appleMatch.releaseNotes) {
+                                latestNotes = appleMatch.releaseNotes;
+                                dbUpdates.latest_patch_notes = latestNotes;
+                            }
+                            if (appleMatch.version) {
+                                latestVersion = appleMatch.version;
+                                dbUpdates.latest_version = latestVersion;
+                            }
+                            if (appleMatch.currentVersionReleaseDate) {
+                                lastUpdateDate = appleMatch.currentVersionReleaseDate;
+                                dbUpdates.last_major_update_date = lastUpdateDate;
+                            }
                         }
                     }
 
@@ -1302,6 +1356,9 @@ app.get('/api/games/:id/updates', async (req, res) => {
 
             if (Object.keys(dbUpdates).length > 0) {
                 await Game.collection.updateOne({ id: gameId }, { $set: dbUpdates });
+                if (dbUpdates.latest_version || dbUpdates.latest_patch_notes) {
+                    clearGameCache(gameId);
+                }
             }
         }
 

@@ -3823,11 +3823,47 @@
                 renderTabs();
                 renderContent();
                 if (typeof applySettings === 'function') applySettings();
+                refreshGamePatchNotesBackground();
 
             } catch (error) {
                 console.error("Failed to load page data:", error);
                 contentArea.innerHTML = `<h2>Error loading game data.</h2>`;
             }
+        }
+
+        async function refreshGamePatchNotesBackground() {
+            if (!gameData || !gameData.id) return;
+            try {
+                const live = await window.fetchWithLocalCache(
+                    `/api/games/${encodeURIComponent(gameData.id)}/updates`,
+                    `nurture_cache_updates_v3_${gameData.id}`,
+                    6 * 60 * 60 * 1000
+                );
+                if (!live) return;
+
+                const changed = (live.version && live.version !== gameData.latest_version) ||
+                                (live.notes && live.notes !== gameData.latest_patch_notes);
+                if (changed) {
+                    if (live.version) gameData.latest_version = live.version;
+                    if (live.date) gameData.last_major_update_date = live.date;
+                    if (live.notes) gameData.latest_patch_notes = live.notes;
+
+                    const patchMetaEl = document.getElementById('gamePatchMeta');
+                    if (patchMetaEl && gameData.last_major_update_date) {
+                        const formattedPatchDate = formatItemDate({ updatedAt: gameData.last_major_update_date });
+                        const verText = gameData.latest_version ? `v${gameData.latest_version} • ` : '';
+                        patchMetaEl.textContent = `Last Major Patch: ${verText}${formattedPatchDate}`;
+                        patchMetaEl.style.display = 'block';
+                    }
+
+                    if (typeof window.invalidateLocalCache === 'function') {
+                        window.invalidateLocalCache(`nurture_cache_game_${gameData.id}`);
+                        window.invalidateLocalCache('nurture_cache_all_games');
+                    }
+
+                    if (currentSection === 'overview') renderContent();
+                }
+            } catch (e) {}
         }
 
         let currentSuggestCategory = '';
