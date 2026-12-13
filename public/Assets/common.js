@@ -1087,11 +1087,12 @@ async function openUserProfileModal(discordId, username = null) {
     try {
         const res = await fetch(`/api/profile/${encodeURIComponent(query)}`);
         if (!res.ok) {
+            // all unknowns
             cachedModalContributions = [];
             cachedModalGamePoints = {};
             container.innerHTML = '<p style="color:#d96b98;">User not found or is an external author.</p>';
             document.getElementById('upUsername').textContent = username || 'Unknown User';
-            document.getElementById('upAvatar').src = window.getUserAvatarUrl(data);
+            document.getElementById('upAvatar').src = '/Assets/placeholder_pfp.webp'
             document.getElementById('upPoints').innerHTML = '<span style="color:#7bc996; font-weight:bold;">0 pts</span>';
             window.applyAvatarRankOverlay('upAvatar', null, 'modal');
             return;
@@ -1099,7 +1100,7 @@ async function openUserProfileModal(discordId, username = null) {
         
         const data = await res.json();
         document.getElementById('upUsername').textContent = data.username;
-        document.getElementById('upAvatar').src = data.avatar ? `https://cdn.discordapp.com/avatars/${data.discordId}/${data.avatar}.webp` : '/Assets/placeholder_pfp.webp';
+        document.getElementById('upAvatar').src = window.getUserAvatarUrl(data);
         window.applyAvatarRankOverlay('upAvatar', data.rank, 'modal');
 
         const rankClass = (data.rank && data.rank <= 3) ? `rank-${data.rank}` : '';

@@ -6,7 +6,7 @@
     <link rel="icon" type="image/x-icon" href="/Assets/nurture_icon.ico">
     <title>Nurture | Meta, Guides, Assets, & Communities</title>
     
-    <link rel="stylesheet" href="/Assets/common.css?v=4">
+    <link rel="stylesheet" href="/Assets/common.css?v=6">
     <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.2/gsap.min.js"></script>
 
     <!-- Vercel Analytics -->
@@ -2051,7 +2051,7 @@
     </div>
 
     <!-- Shared Logic -->
-    <script src="/Assets/common.js?v=4"></script>
+    <script src="/Assets/common.js?v=6"></script>
     <script src="/Assets/changelog.js"></script>
 
     <!-- Page Specific Script -->
@@ -2213,7 +2213,7 @@
                     lbList.innerHTML = lbData.top10.map((u, i) => `
                         <div class="lb-row ${i < 3 ? `rank-${i+1}` : ''}" style="cursor:pointer;" onclick="openUserProfileModal('${u.discordId}')">
                             <div class="lb-rank-badge">#${i+1}</div>
-                            ${window.renderRankedAvatarHtml(window.renderRankedAvatarHtml(window.getUserAvatarUrl(u)))}
+                            ${window.renderRankedAvatarHtml(window.getUserAvatarUrl(u), i + 1, 'lb')}
                             <div class="lb-info"><div class="lb-name">${u.username}</div></div>
                             <div class="lb-score">${u.totalPoints} pts</div>
                         </div>
@@ -2225,7 +2225,7 @@
                         <div style="width: 100%; height: 1px; background: linear-gradient(90deg, transparent, rgba(157, 142, 199, 0.4), transparent); margin: 12px 0;"></div>
                         <div class="lb-row" style="border-color:#9d8ec7; margin-bottom: 0; cursor: pointer;" onclick="openUserProfileModal('${lbData.userRank.discordId}')">
                             <div class="lb-rank-badge">#${lbData.userRank.rank}</div>
-                            ${window.renderRankedAvatarHtml(window.renderRankedAvatarHtml(window.getUserAvatarUrl(lbData.userRank)))}
+                            ${window.renderRankedAvatarHtml(window.getUserAvatarUrl(lbData.userRank), lbData.userRank.rank, 'lb')}
                             <div class="lb-info"><div class="lb-name">You (${lbData.userRank.username})</div></div>
                             <div class="lb-score">${lbData.userRank.totalPoints} pts</div>
                         </div>`;
@@ -2644,16 +2644,19 @@
             document.getElementById('tabLatestVideoBtn')?.classList.toggle('active', tab === 'latest');
             document.getElementById('tabTrailerVideoBtn')?.classList.toggle('active', tab === 'trailer');
             document.getElementById('tabPromoMediaBtn')?.classList.toggle('active', tab === 'promo');
+            document.getElementById('tabUpdatesBtn')?.classList.toggle('active', tab === 'updates');
 
             const videoContainer = document.getElementById('modalVideoContainer');
             const noVideoNotice = document.getElementById('modalNoVideoNotice');
             const promoContainer = document.getElementById('modalPromoContainer');
+            const updatesContainer = document.getElementById('modalUpdatesContainer');
             const subMeta = document.getElementById('modalVideoSubMeta');
 
             if (tab === 'promo') {
                 videoContainer.style.display = 'none';
                 if (noVideoNotice) noVideoNotice.style.display = 'none';
                 if (subMeta) subMeta.style.display = 'none';
+                if (updatesContainer) updatesContainer.style.display = 'none';
                 if (promoContainer) promoContainer.style.display = 'block';
                 return;
             }

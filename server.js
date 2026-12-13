@@ -410,10 +410,6 @@ const findBestAppStoreMatch = (results, targetGame, allGames = []) => {
     return bestMatch;
 };
 
-// Non-blocking background sync for App Store major updates, icon changes, and duplicate-icon repair
-let isSyncingAppStore = false;
-const syncAppStoreUpdatesBackground = async (games) => {
-    // Extracts clean text and attached images from Steam BBCode patch notes
 const parseSteamAnnouncement = (rawContents = '') => {
     const clanImgRegex = /\{STEAM_CLAN_IMAGE\}\/([^\s\[\]"'<>]+)/gi;
     const attachedImages = [];
@@ -607,7 +603,6 @@ app.get('/api/cron/sync-updates', async (req, res) => {
         res.status(500).json({ error: 'Failed to sync updates' });
     }
 });
-};
 
 // --- IP & DISCORD BAN ENFORCEMENT HELPER ---
 const getClientIp = (req) => {
@@ -675,9 +670,6 @@ app.get('/api/games', async (req, res) => {
             if (needsTagCheck) {
                 await ensureDefaultMobileTag(allGames);
             }
-
-            // Do not run external Apple HTTP requests during user GET requests
-            // syncAppStoreUpdatesBackground(allGames);
 
             allGames.sort((a, b) => {
                 const aData = hasGameData(a);
@@ -773,124 +765,6 @@ app.get('/api/games/:id', async (req, res) => {
     } catch (err) {
         console.error("Failed to fetch game:", err);
         res.status(500).json({ error: "Database error" });
-    }
-});
-
-// --- DYNAMIC SEO & OPEN GRAPH SSR ROUTE FOR GAME PAGES (UNIFIED FOR HUMANS & BOTS) ---
-app.get('/games/:id', async (req, res) => {
-    try {
-        if (!cachedGameHtmlTemplate) {
-            cachedGameHtmlTemplate = fs.readFileSync(path.join(process.cwd(), 'public', 'game.html'), 'utf8');
-        }
-        let html = cachedGameHtmlTemplate;
-        const cleanId = decodeURIComponent(req.params.id.split('?')[0].split('#')[0]).trim();
-        const seoCacheKey = `game_seo_${cleanId}`;
-
-        // Lightweight projection cached 10 mins in RAM & 1 hour at Vercel Edge CDN
-        let game = getCached(seoCacheKey) || getCached(`game_${cleanId}`);
-        if (!game) {
-            game = await Game.collection.findOne(
-                { id: cleanId },
-                {
-                    projection: {
-                        _id: 0, id: 1, name: 1, developer: 1, overview_text: 1,
-                        banner_url: 1, tags: 1, ratings: 1, rating_counts: 1,
-                        'guides.title': 1, 'assets.title': 1, 'communities.title': 1,
-                        'lore.title': 1, 'mods.title': 1,
-                        'coupons.code': 1, 'coupons.rewards': 1, 'coupons.expiredAt': 1
-                    }
-                }
-            );
-            if (game) setCached(seoCacheKey, game, 600);
-        }
-
-        const escMeta = (str) => (str || '').toString().replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
-        const canonicalUrl = `${CANONICAL_ORIGIN}/games/${encodeURIComponent(cleanId)}`;
-        const title = game ? `${escMeta(game.name)} Guides, Redeem Codes, Assets & Mods | Nurture` : 'Nurture | Game Hub';
-        const rawDesc = game && game.overview_text
-            ? `${game.name} community hub on Nurture: guides, calculators, active redeem codes, raw assets, lore, and mods. ${game.overview_text.replace(/\s+/g, ' ').trim()}`.substring(0, 160)
-            : 'Explore community-curated guides, active redeem codes, raw assets, lore, and mods on Nurture.';
-        const imageUrl = game?.banner_url || `${CANONICAL_ORIGIN}/Assets/nurture_icon.webp`;
-
-        let jsonLdTag = '';
-        if (game) {
-            const ratingsObj = (game.ratings?.overall && game.rating_counts?.total_reviews > 0) ? {
-                "aggregateRating": {
-                    "@type": "AggregateRating",
-                    "ratingValue": Number(game.ratings.overall),
-                    "ratingCount": Number(game.rating_counts.total_reviews),
-                    "bestRating": 5,
-                    "worstRating": 1
-                }
-            } : {};
-
-            const schemaGraph = {
-                "@context": "https://schema.org",
-                "@graph": [
-                    {
-                        "@type": "VideoGame",
-                        "name": game.name,
-                        "url": canonicalUrl,
-                        "image": imageUrl,
-                        "description": rawDesc,
-                        "author": game.developer ? { "@type": "Organization", "name": game.developer } : undefined,
-                        "genre": Array.isArray(game.tags) ? game.tags.filter(t => !['PC', 'Mobile', 'PC+Mobile'].includes(t)) : undefined,
-                        "gamePlatform": Array.isArray(game.tags) ? game.tags.filter(t => ['PC', 'Mobile', 'PC+Mobile'].includes(t)) : ['Mobile'],
-                        ...ratingsObj
-                    },
-                    {
-                        "@type": "BreadcrumbList",
-                        "itemListElement": [
-                            { "@type": "ListItem", "position": 1, "name": "Nurture", "item": `${CANONICAL_ORIGIN}/` },
-                            { "@type": "ListItem", "position": 2, "name": game.name, "item": canonicalUrl }
-                        ]
-                    }
-                ]
-            };
-            jsonLdTag = `<script type="application/ld+json">${safeJsonLd(schemaGraph)}</script>`;
-        }
-
-        html = html
-            .replace(/<title>.*?<\/title>/i, `<title>${title}</title>`)
-            .replace(/content="__META_DESC__"/g, `content="${escMeta(rawDesc)}"`)
-            .replace(/href="__CANONICAL_URL__"/g, `href="${canonicalUrl}"`)
-            .replace(/content="__OG_TITLE__"/g, `content="${title}"`)
-            .replace(/content="__OG_DESC__"/g, `content="${escMeta(rawDesc)}"`)
-            .replace(/content="__OG_IMAGE__"/g, `content="${escMeta(imageUrl)}"`)
-            .replace(/content="__OG_URL__"/g, `content="${canonicalUrl}"`)
-            .replace('<!-- __JSON_LD__ -->', jsonLdTag);
-
-        // Pre-populate real crawlable text (client-side initPage() hydrates over it seamlessly)
-        if (game) {
-            const activeCoupons = (game.coupons || []).filter(c => !c.expiredAt).slice(0, 15);
-            const buildBotSection = (heading, arr) => {
-                if (!Array.isArray(arr) || arr.length === 0) return '';
-                const list = arr.slice(0, 25).map(it => `<li>${escMeta(it.title || it.name || it.code)}</li>`).join('');
-                return `<h3>${heading}</h3><ul>${list}</ul>`;
-            };
-
-            const ssrBody = `
-                <h2>${escMeta(game.name)} Overview</h2>
-                <p>${escMeta(game.overview_text || rawDesc)}</p>
-                ${activeCoupons.length > 0 ? `<h3>Active Redeem Codes</h3><ul>${activeCoupons.map(c => `<li>${escMeta(c.code)} — ${escMeta(c.rewards || '')}</li>`).join('')}</ul>` : ''}
-                ${buildBotSection('Guides & Tools', game.guides)}
-                ${buildBotSection('Raw Assets', game.assets)}
-                ${buildBotSection('Communities', game.communities)}
-                ${buildBotSection('Lore & Story Master', game.lore)}
-                ${buildBotSection('Mods', game.mods)}
-            `;
-
-            html = html
-                .replace('<h1 class="game-title" id="gameTitle">Loading...</h1>', `<h1 class="game-title" id="gameTitle">${escMeta(game.name)}</h1>`)
-                .replace('<p class="game-dev" id="gameDev">-</p>', `<p class="game-dev" id="gameDev">${escMeta(game.developer || '')}</p>`)
-                .replace(/<div class="content-area" id="dynamicContent">[\s\S]*?<\/div>/, `<div class="content-area" id="dynamicContent">${ssrBody}</div>`);
-        }
-
-        res.setHeader('Content-Type', 'text/html; charset=utf-8');
-        res.setHeader('Cache-Control', 'public, s-maxage=3600, stale-while-revalidate=86400');
-        res.send(html);
-    } catch (err) {
-        res.sendFile(path.join(process.cwd(), 'public', 'game.html'));
     }
 });
 
@@ -1832,7 +1706,7 @@ app.get('/api/leaderboard', async (req, res) => {
                             rank: higherCount + 1,
                             username: me.username,
                             avatar: me.avatar,
-                            customAvatar: u.customAvatar || '',
+                            customAvatar: me.customAvatar || '',
                             discordId: me.discordId,
                             totalPoints: me.totalPoints
                         };
@@ -2432,9 +2306,6 @@ app.post('/api/interactions', verifyKeyMiddleware(process.env.DISCORD_PUBLIC_KEY
                 });
             }
 
-            // // Immediately acknowledge Discord to prevent the 3-second timeout crash
-            // res.send({ type: InteractionResponseType.UPDATE_MESSAGE, data: { content: `⏳ **Processing... (<@${interaction.member.user.id}>)**`, components: [] } });
-
             const user = await User.findOne({ discordId: contribution.submitterDiscordId });
             const adminAvatar = interaction.member.user.avatar ? `https://cdn.discordapp.com/avatars/${interaction.member.user.id}/${interaction.member.user.avatar}.webp` : 'https://cdn.discordapp.com/embed/avatars/0.webp';
 
@@ -2846,8 +2717,8 @@ app.get('/api/profile/:query', async (req, res) => {
             : null;
 
         const contributions = await Contribution.collection.find(
-            { submitterDiscordId: user.discordId, status: 'approved' },
-            { projection: { gameId: 1, itemCategory: { $ne: 'ProfileAvatar' }, actionType: 1, targetIdentifier: 1, 'data.commitMessage': 1, 'data.title': 1, 'data.name': 1, 'data.code': 1, createdAt: 1 } }
+            { submitterDiscordId: user.discordId, status: 'approved', itemCategory: { $ne: 'ProfileAvatar' } }, // filter
+            { projection: { gameId: 1, itemCategory: 1, actionType: 1, targetIdentifier: 1, 'data.commitMessage': 1, 'data.title': 1, 'data.name': 1, 'data.code': 1, createdAt: 1 } } // projection
         ).sort({ createdAt: -1 }).limit(100).toArray();
 
         // Only fetch id, name, and banner_url for the referenced games (never pull guides/mods/lore)
