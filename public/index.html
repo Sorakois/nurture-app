@@ -1098,6 +1098,24 @@
             border-color: #ffd147;
         }
 
+        .info-updates-stage {
+            display: none;
+            width: 100%;
+            max-height: 290px;
+            overflow-y: auto;
+            margin: 0 auto 12px auto;
+            background: rgba(13, 9, 22, 0.9);
+            border: 1px solid rgba(208, 194, 247, 0.38);
+            border-radius: 16px 5px 16px 5px;
+            padding: 12px;
+            box-sizing: border-box;
+            text-align: left;
+        }
+
+        .info-media-switcher {
+            flex-wrap: wrap;
+        }
+
         /* Collapsible Changelog Box Below Hero */
         .changelog-panel {
             background: rgba(20, 16, 31, 0.92);
@@ -1784,7 +1802,7 @@
             <button class="modal-close" id="closeModal">×</button>
             <h2 class="modal-title" id="modalGameTitle">Game Title</h2>
             
-            <!-- 3-Section Media Switcher: Latest Video | Official Trailer | Promotion Media -->
+            <!-- 4-Section Media Switcher: Latest Video | Official Trailer | Promotion Media | Updates -->
             <div class="info-media-switcher">
                 <button type="button" class="info-media-tab active" id="tabLatestVideoBtn" onclick="switchInfoModalMediaTab('latest')">
                     Latest Video
@@ -1797,6 +1815,10 @@
                 <button type="button" class="info-media-tab" id="tabPromoMediaBtn" onclick="switchInfoModalMediaTab('promo')">
                     Promotion Media <span id="promoMediaCountBadge" style="font-size:0.8em; opacity:0.85;"></span>
                 </button>
+                <div class="info-media-divider"></div>
+                <button type="button" class="info-media-tab" id="tabUpdatesBtn" onclick="switchInfoModalMediaTab('updates')">
+                    Updates
+                </button>
             </div>
 
             <div id="modalVideoSubMeta" style="display:none; text-align:center; font-size:0.78em; color:#d0c2f7; margin: -4px 0 8px 0;"></div>
@@ -1804,12 +1826,14 @@
             <div class="video-container" id="modalVideoContainer" style="display:none;">
                 <iframe id="modalTrailer" src="" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe>
             </div>
-            <div id="modalNoVideoNotice" style="display:none; text-align:center; padding:18px; color:#a99ec7; font-size:0.88em; background:rgba(15,10,28,0.75); border:1px dashed rgba(168,139,250,0.3); border-radius:14px 4px 14px 4px; margin-bottom:12px;">
-                No channel video linked yet. Click <b>Suggest Data & Tags</b> below to link the official YouTube channel!
-            </div>
+            <div id="modalNoVideoNotice" style="display:none; text-align:center; padding:18px; color:#a99ec7; font-size:0.88em; background:rgba(15,10,28,0.75); border:1px dashed rgba(168,139,250,0.3); border-radius:14px 4px 14px 4px; margin-bottom:12px;"></div>
 
             <div class="promo-gallery-stage" id="modalPromoContainer">
                 <div class="promo-gallery-strip" id="modalPromoStrip"></div>
+            </div>
+
+            <div class="info-updates-stage" id="modalUpdatesContainer">
+                <div id="modalUpdatesContent" style="color:#a99ec7; font-size:0.86em; text-align:center;">Select to load latest events & patch notes...</div>
             </div>
 
             <!-- Platform & Genre Tags Bar (Below YouTube Trailer, Above Ratings) -->
@@ -2189,7 +2213,7 @@
                     lbList.innerHTML = lbData.top10.map((u, i) => `
                         <div class="lb-row ${i < 3 ? `rank-${i+1}` : ''}" style="cursor:pointer;" onclick="openUserProfileModal('${u.discordId}')">
                             <div class="lb-rank-badge">#${i+1}</div>
-                            ${window.renderRankedAvatarHtml(u.avatar ? `https://cdn.discordapp.com/avatars/${u.discordId}/${u.avatar}.webp` : '/Assets/placeholder_pfp.webp', i + 1, 'lb')}
+                            ${window.renderRankedAvatarHtml(window.renderRankedAvatarHtml(window.getUserAvatarUrl(u)))}
                             <div class="lb-info"><div class="lb-name">${u.username}</div></div>
                             <div class="lb-score">${u.totalPoints} pts</div>
                         </div>
@@ -2201,7 +2225,7 @@
                         <div style="width: 100%; height: 1px; background: linear-gradient(90deg, transparent, rgba(157, 142, 199, 0.4), transparent); margin: 12px 0;"></div>
                         <div class="lb-row" style="border-color:#9d8ec7; margin-bottom: 0; cursor: pointer;" onclick="openUserProfileModal('${lbData.userRank.discordId}')">
                             <div class="lb-rank-badge">#${lbData.userRank.rank}</div>
-                            ${window.renderRankedAvatarHtml(lbData.userRank.avatar ? `https://cdn.discordapp.com/avatars/${lbData.userRank.discordId}/${lbData.userRank.avatar}.webp` : '/Assets/placeholder_pfp.webp', lbData.userRank.rank, 'lb')}
+                            ${window.renderRankedAvatarHtml(window.renderRankedAvatarHtml(window.getUserAvatarUrl(lbData.userRank)))}
                             <div class="lb-info"><div class="lb-name">You (${lbData.userRank.username})</div></div>
                             <div class="lb-score">${lbData.userRank.totalPoints} pts</div>
                         </div>`;
@@ -2549,6 +2573,72 @@
         let isFetchingLatestMedia = false;
         let currentModalPromoImages = [];
 
+        let loadedUpdatesGameId = '';
+
+        async function loadInfoModalUpdates(game) {
+            const box = document.getElementById('modalUpdatesContent');
+            if (!box || !game || !game.id) return;
+
+            const renderPayload = (payload) => {
+                const verPill = payload.version
+                    ? `<span class="status-badge badge-update" style="flex:none; max-width:none; padding:3px 9px;"><span class="badge-title" style="font-size:9px; padding:0;">v${escapeHtml(payload.version)}</span></span>`
+                    : '';
+                const dateObj = payload.date ? new Date(payload.date) : null;
+                const dateStr = (dateObj && !isNaN(dateObj.getTime())) ? formatBadgeDate(dateObj.getTime()) : '';
+                const events = Array.isArray(payload.events) ? payload.events : [];
+
+                const eventsHtml = events.length > 0 ? `
+                    <div class="update-events-strip" style="grid-template-columns: repeat(auto-fill, minmax(175px, 1fr)); gap:10px; margin-bottom:12px;">
+                        ${events.map(ev => `
+                            <a href="${escapeHtml(ev.sourceUrl || '#')}" target="_blank" rel="noopener noreferrer" class="update-event-item">
+                                <span class="update-event-status">${escapeHtml(ev.status || 'NOW AVAILABLE')}</span>
+                                <div class="update-event-card">
+                                    <img src="${escapeHtml(ev.artworkUrl)}" alt="${escapeHtml(ev.title)}" loading="lazy" referrerpolicy="no-referrer" onerror="this.src='/Assets/placeholder.webp'">
+                                    <div class="update-event-overlay">
+                                        <div class="update-event-badge">${escapeHtml(ev.badge || 'MAJOR UPDATE')}</div>
+                                        <div class="update-event-title">${escapeHtml(ev.title)}</div>
+                                    </div>
+                                </div>
+                            </a>
+                        `).join('')}
+                    </div>
+                ` : '';
+
+                box.innerHTML = `
+                    <div style="display:flex; align-items:center; gap:8px; margin-bottom:10px; flex-wrap:wrap;">
+                        ${verPill}
+                        ${dateStr ? `<span style="font-family:monospace; font-size:0.8em; color:#a99ec7;">${dateStr}</span>` : ''}
+                    </div>
+                    ${eventsHtml}
+                    <div style="color:#e5dcff; font-size:0.86em; line-height:1.55; white-space:pre-wrap;">${escapeHtml(payload.notes || 'No patch notes available for this game yet.')}</div>
+                `;
+            };
+
+            // Render local data immediately if present, then refresh from cache/API
+            renderPayload({
+                version: game.latest_version,
+                date: game.last_major_update_date,
+                notes: game.latest_patch_notes || 'Loading latest updates...',
+                events: game.app_events || []
+            });
+
+            if (loadedUpdatesGameId === game.id) return;
+            try {
+                const liveData = await window.fetchWithLocalCache(
+                    `/api/games/${encodeURIComponent(game.id)}/updates`,
+                    `nurture_cache_updates_v2_${game.id}`,
+                    30 * 60 * 1000
+                );
+                if (currentGameForModal && currentGameForModal.id === game.id && liveData) {
+                    loadedUpdatesGameId = game.id;
+                    game.app_events = liveData.events || [];
+                    if (liveData.notes) game.latest_patch_notes = liveData.notes;
+                    if (liveData.version) game.latest_version = liveData.version;
+                    renderPayload(liveData);
+                }
+            } catch (e) {}
+        }
+
         function switchInfoModalMediaTab(tab) {
             currentInfoMediaTab = tab;
             document.getElementById('tabLatestVideoBtn')?.classList.toggle('active', tab === 'latest');
@@ -2568,6 +2658,17 @@
                 return;
             }
 
+            if (tab === 'updates') {
+                videoContainer.style.display = 'none';
+                if (noVideoNotice) noVideoNotice.style.display = 'none';
+                if (subMeta) subMeta.style.display = 'none';
+                if (promoContainer) promoContainer.style.display = 'none';
+                if (updatesContainer) updatesContainer.style.display = 'block';
+                loadInfoModalUpdates(currentGameForModal);
+                return;
+            }
+
+            if (updatesContainer) updatesContainer.style.display = 'none';
             if (promoContainer) promoContainer.style.display = 'none';
             const targetVidId = tab === 'latest' ? currentLatestVideoId : currentOfficialTrailerId;
 
@@ -2630,6 +2731,7 @@
         }
 
         async function openGameModal(game, cardElement) {
+            loadedUpdatesGameId = ''
             currentGameForModal = game; 
             const rect = cardElement.getBoundingClientRect();
             

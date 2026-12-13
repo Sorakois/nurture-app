@@ -473,8 +473,22 @@ function renderLoggedOutUI(container) {
     window.evaluateAdVisibility(null);
 }
 
+window.getUserAvatarUrl = function(user) {
+    if (!user) return '/Assets/placeholder_pfp.webp';
+    if (user.customAvatar && /^https:\/\//i.test(user.customAvatar)) {
+        return user.customAvatar;
+    }
+    if (user.avatar && /^https:\/\//i.test(user.avatar)) {
+        return user.avatar;
+    }
+    if (user.avatar && user.discordId) {
+        return `https://cdn.discordapp.com/avatars/${user.discordId}/${user.avatar}.webp`;
+    }
+    return '/Assets/placeholder_pfp.webp';
+};
+
 function renderLoggedInUI(container, user) {
-    const avatarUrl = user.avatar ? `https://cdn.discordapp.com/avatars/${user.discordId}/${user.avatar}.webp` : '/Assets/placeholder_pfp.webp';
+    const avatarUrl = window.getUserAvatarUrl(user);
     const nurtureDiscordButton = user.isNurtureMember ? '' : `
         <div class="no-ads-cta-wrap">
             <a href="https://discord.gg/nurture" target="_blank" class="social-button nurture-discord-button no-ads-pulse-btn">
@@ -1077,7 +1091,7 @@ async function openUserProfileModal(discordId, username = null) {
             cachedModalGamePoints = {};
             container.innerHTML = '<p style="color:#d96b98;">User not found or is an external author.</p>';
             document.getElementById('upUsername').textContent = username || 'Unknown User';
-            document.getElementById('upAvatar').src = '/Assets/placeholder_pfp.webp';
+            document.getElementById('upAvatar').src = window.getUserAvatarUrl(data);
             document.getElementById('upPoints').innerHTML = '<span style="color:#7bc996; font-weight:bold;">0 pts</span>';
             window.applyAvatarRankOverlay('upAvatar', null, 'modal');
             return;

@@ -40,6 +40,8 @@ const POINT_WEIGHTS = {
     CREATE_LORENODE: 2,        // Adding a Story Master Chronological Node
     EDIT_LORENODE: 2,          // Editing a Story Master Node
     CREATE_LOREEDGE: 1,        // Connecting two Story Master Nodes (Edge)
+    EDIT_PROFILEAVATAR: 0,
+    CREATE_PROFILEAVATAR: 0,
     DEFAULT: 2                 // Fallback for any other approved action
 };
 
@@ -723,6 +725,56 @@ const getGameItemFavoriteCounts = async (gameId) => {
     });
     return counts;
 };
+
+app.get('/api/games/:id', async (req, res) => {
+    try {
+        const gameId = decodeURIComponent(req.params.id).trim();
+        let game = await Game.collection.findOne({ id: gameId });
+        if (!game) {
+            const escaped = gameId.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+            game = await Game.collection.findOne({ id: new RegExp(`^${escaped}$`, 'i') });
+        }
+        if (!game) return res.status(404).json({ error: 'Game not found' });
+
+        await ensureDefaultMobileTag([game]);
+
+        const dbSetUpdates = {};
+        if (!game.new_player_video_id && game.new_player_guide) {
+            const extractedVid = extractYouTubeId(game.new_player_guide);
+            if (extractedVid) {
+                game.new_player_video_id = extractedVid;
+                dbSetUpdates.new_player_video_id = extractedVid;
+            }
+        }
+
+        // Prune coupons expired over 30 days ago
+        const THIRTY_DAYS_MS = 30 * 24 * 60 * 60 * 1000;
+        const now = Date.now();
+        if (Array.isArray(game.coupons)) {
+            const filteredCoupons = game.coupons.filter(c => {
+                if (!c.expiredAt) return true;
+                const expMs = new Date(c.expiredAt).getTime();
+                return !isNaN(expMs) && (now - expMs) <= THIRTY_DAYS_MS;
+            });
+            if (filteredCoupons.length !== game.coupons.length) {
+                game.coupons = filteredCoupons;
+                dbSetUpdates.coupons = filteredCoupons;
+            }
+        }
+
+        if (Object.keys(dbSetUpdates).length > 0) {
+            await Game.collection.updateOne({ id: game.id }, { $set: dbSetUpdates });
+            clearGameCache(game.id);
+        }
+
+        game.favoriteCounts = await getGameItemFavoriteCounts(game.id);
+        res.setHeader('Cache-Control', 'private, no-cache, no-store, must-revalidate');
+        res.json(game);
+    } catch (err) {
+        console.error("Failed to fetch game:", err);
+        res.status(500).json({ error: "Database error" });
+    }
+});
 
 // --- DYNAMIC SEO & OPEN GRAPH SSR ROUTE FOR GAME PAGES (UNIFIED FOR HUMANS & BOTS) ---
 app.get('/games/:id', async (req, res) => {
@@ -1706,18 +1758,23 @@ app.post('/api/contribute', async (req, res) => {
         const readableSummary = formatContributionHumanReadable(itemCategory, actionType, targetIdentifier, data);
         const actionLabels = { CREATE: 'Add New', EDIT: 'Update', DELETE: 'Remove / Report Expired' };
         const friendlyAction = actionLabels[actionType] || actionType;
+        // show pfp req if applicable
+        const isAvatarSubmission = itemCategory === 'ProfileAvatar' && data && /^https:\/\//i.test(data.customAvatar || '');
 
         const discordPayload = {
             embeds: [{
-                title: `📬 ${friendlyAction} ${itemCategory} — ${gameId || 'General'}`,
-                description: `**Submitted by:** ${user.username}\n**Target:** ${targetIdentifier || 'New Entry'}\n\n${readableSummary}`,
-                color: 0x7A6BB5
+                title: isAvatarSubmission
+                    ? `🖼️ Custom Profile Picture Request — ${user.username}`
+                    : `📬 ${friendlyAction} ${itemCategory} — ${gameId || 'General'}`,
+                description: `**Submitted by:** ${user.username} (${user.discordId})\n**Target:** ${targetIdentifier || 'New Entry'}\n\n${readableSummary}`,
+                color: isAvatarSubmission ? 0xFFD147 : 0x7A6BB5,
+                ...(isAvatarSubmission ? { image: { url: data.customAvatar } } : {})
             }],
             components: [{
                 type: 1,
                 components: [
                     { type: 2, style: 3, label: "Approve", custom_id: `approve_${newContribution._id}` },
-                    { type: 2, style: 1, label: "Tweak & Approve", custom_id: `tweak_${newContribution._id}` },
+                    ...(isAvatarSubmission ? [] : [{ type: 2, style: 1, label: "Tweak & Approve", custom_id: `tweak_${newContribution._id}` }]),
                     { type: 2, style: 4, label: "Deny", custom_id: `deny_${newContribution._id}` },
                     { type: 2, style: 4, label: "Ban User + IP", custom_id: `banuser_${user.discordId}` }
                 ]
@@ -1751,7 +1808,7 @@ app.get('/api/leaderboard', async (req, res) => {
         if (!top10) {
             top10 = await User.collection.find(
                 { totalPoints: { $gt: 0 } },
-                { projection: { _id: 0, username: 1, discordId: 1, avatar: 1, totalPoints: 1 } }
+                { projection: { _id: 0, username: 1, discordId: 1, avatar: 1, customAvatar: 1, totalPoints: 1 } }
             ).sort({ totalPoints: -1 }).limit(10).toArray();
             setCached('global_lb', top10, 600);
         }
@@ -1767,7 +1824,7 @@ app.get('/api/leaderboard', async (req, res) => {
                 } else {
                     const me = await User.collection.findOne(
                         { discordId: decoded.discordId, totalPoints: { $gt: 0 } },
-                        { projection: { _id: 0, username: 1, discordId: 1, avatar: 1, totalPoints: 1 } }
+                        { projection: { _id: 0, username: 1, discordId: 1, avatar: 1, customAvatar: 1, totalPoints: 1 } }
                     );
                     if (me) {
                         const higherCount = await User.collection.countDocuments({ totalPoints: { $gt: me.totalPoints } });
@@ -1775,6 +1832,7 @@ app.get('/api/leaderboard', async (req, res) => {
                             rank: higherCount + 1,
                             username: me.username,
                             avatar: me.avatar,
+                            customAvatar: u.customAvatar || '',
                             discordId: me.discordId,
                             totalPoints: me.totalPoints
                         };
@@ -1899,6 +1957,11 @@ app.post('/api/user/sync', async (req, res) => {
                 textScale: validScales.includes(req.body.settings.textScale) ? req.body.settings.textScale : 'md',
                 dyslexicFont: Boolean(req.body.settings.dyslexicFont)
             };
+        }
+
+        // 1.5 profile pitcure req
+        if (req.body.clearCustomAvatar === true) {
+            updates.customAvatar = '';
         }
 
         // 2. Collapsed Changelog Version ID
@@ -2381,6 +2444,35 @@ app.post('/api/interactions', verifyKeyMiddleware(process.env.DISCORD_PUBLIC_KEY
 
                 const nowIso = new Date().toISOString();
 
+                if (contribution.itemCategory === 'ProfileAvatar') {
+                    const newAvatarUrl = String(contribution.data?.customAvatar || '').trim();
+                    if (/^https:\/\//i.test(newAvatarUrl)) {
+                        await User.collection.updateOne(
+                            { discordId: contribution.submitterDiscordId },
+                            { $set: { customAvatar: newAvatarUrl } }
+                        );
+                        memCache.delete('global_lb');
+                        for (const key of memCache.keys()) {
+                            if (key.startsWith('game_lb_')) memCache.delete(key);
+                        }
+                    }
+                    if (user) {
+                        user.mailbox.push({
+                            direction: 'INBOUND',
+                            subject: 'Profile Picture Approved!',
+                            content: 'Your custom profile picture has been approved and is now live across Nurture.',
+                            adminUsername: interaction.member.user.username,
+                            adminAvatar: adminAvatar,
+                            date: new Date()
+                        });
+                        await user.save();
+                    }
+                    return res.send({
+                        type: InteractionResponseType.UPDATE_MESSAGE,
+                        data: { content: `✅ **Profile picture approved by <@${interaction.member.user.id}>**`, components: [] }
+                    });
+                }
+
                 if (contribution.itemCategory === 'Game' && contribution.actionType === 'CREATE') {
                     const existing = await Game.collection.findOne({ id: contribution.gameId });
                     if (!existing) {
@@ -2733,6 +2825,7 @@ app.get('/api/profile/:query', async (req, res) => {
             _id: 0,
             username: 1,
             avatar: 1,
+            customAvatar: 1,
             discordId: 1,
             totalPoints: 1,
             gamePoints: 1,
@@ -2754,7 +2847,7 @@ app.get('/api/profile/:query', async (req, res) => {
 
         const contributions = await Contribution.collection.find(
             { submitterDiscordId: user.discordId, status: 'approved' },
-            { projection: { gameId: 1, itemCategory: 1, actionType: 1, targetIdentifier: 1, 'data.commitMessage': 1, 'data.title': 1, 'data.name': 1, 'data.code': 1, createdAt: 1 } }
+            { projection: { gameId: 1, itemCategory: { $ne: 'ProfileAvatar' }, actionType: 1, targetIdentifier: 1, 'data.commitMessage': 1, 'data.title': 1, 'data.name': 1, 'data.code': 1, createdAt: 1 } }
         ).sort({ createdAt: -1 }).limit(100).toArray();
 
         // Only fetch id, name, and banner_url for the referenced games (never pull guides/mods/lore)
@@ -2769,6 +2862,7 @@ app.get('/api/profile/:query', async (req, res) => {
         res.json({
             username: user.username,
             avatar: user.avatar,
+            customAvatar: user.customAvatar || '',
             discordId: user.discordId,
             totalPoints: userPts,
             gamePoints: user.gamePoints || {},
@@ -3248,6 +3342,7 @@ app.get('/api/auth/me', async (req, res) => {
                  username: 1,
                  discordId: 1,
                  avatar: 1,
+                 customAvatar: 1,
                  isNurtureMember: 1,
                  starredGames: 1,
                  starredSubItems: 1,
@@ -3266,6 +3361,7 @@ app.get('/api/auth/me', async (req, res) => {
                 username: user.username,
                 discordId: user.discordId,
                 avatar: user.avatar,
+                customAvatar: user.customAvatar || '',
                 isNurtureMember: user.isNurtureMember,
                 starredGames: user.starredGames || [],
                 starredSubItems: user.starredSubItems || {},

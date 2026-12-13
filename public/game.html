@@ -2659,7 +2659,7 @@
                 list.innerHTML = data.top10.map((u, i) => `
                     <div class="lb-row ${i < 3 ? `rank-${i+1}` : ''}" style="cursor:pointer;" onclick="openUserProfileModal('${u.discordId}')">
                         <div class="lb-rank-badge">#${i+1}</div>
-                        ${window.renderRankedAvatarHtml(u.avatar ? `https://cdn.discordapp.com/avatars/${u.discordId}/${u.avatar}.webp` : '/Assets/placeholder_pfp.webp', i + 1, 'lb')}
+                        ${window.renderRankedAvatarHtml(window.renderRankedAvatarHtml(window.getUserAvatarUrl(u)))}
                         <div class="lb-info"><div class="lb-name">${u.username}</div></div>
                         <div class="lb-score">${u.points} pts</div>
                     </div>
@@ -2671,7 +2671,7 @@
                     <div style="width: 100%; height: 1px; background: linear-gradient(90deg, transparent, rgba(157, 142, 199, 0.4), transparent); margin: 12px 0;"></div>
                     <div class="lb-row" style="border-color:#9d8ec7; margin-bottom: 0; cursor: pointer;" onclick="openUserProfileModal('${data.userRank.discordId}')">
                         <div class="lb-rank-badge">#${data.userRank.rank}</div>
-                        ${window.renderRankedAvatarHtml(data.userRank.avatar ? `https://cdn.discordapp.com/avatars/${data.userRank.discordId}/${data.userRank.avatar}.webp` : '/Assets/placeholder_pfp.webp', data.userRank.rank, 'lb')}
+                        ${window.renderRankedAvatarHtml(window.renderRankedAvatarHtml(window.getUserAvatarUrl(data.userRank)))}
                         <div class="lb-info"><div class="lb-name">You (${data.userRank.username})</div></div>
                         <div class="lb-score">${data.userRank.points} pts</div>
                     </div>`;
@@ -3563,6 +3563,14 @@
                     <h3 style="margin-top:40px; border-bottom:1px solid rgba(157, 142, 199, 0.25); padding-bottom:8px; color:#d0c2f7;">New Player Guide</h3>
                     ${guideContent}
                 `;
+                const patchDetailsHtml = (gameData.latest_patch_notes || gameData.latest_version) ? `
+                    <details style="margin-top:20px; background:rgba(18,12,32,0.8); border:1px solid rgba(92,214,154,0.35); border-radius:14px 4px 14px 4px; padding:12px 16px;">
+                        <summary style="cursor:pointer; font-weight:bold; color:#88ebb9; font-size:0.94em;">
+                            Latest Game Update ${gameData.latest_version ? `(v${escapeHtml(gameData.latest_version)})` : ''} ${gameData.last_major_update_date ? `• ${formatItemDate({ updatedAt: gameData.last_major_update_date })}` : ''}
+                        </summary>
+                        <div style="margin-top:12px; color:#e5dcff; font-size:0.9em; line-height:1.6; white-space:pre-wrap; max-height:260px; overflow-y:auto;">${escapeHtml(gameData.latest_patch_notes || 'No patch notes provided yet.')}</div>
+                    </details>
+                ` : '';
 
                 contentArea.innerHTML = overviewHtml;
                 contentArea.style.opacity = 1;
