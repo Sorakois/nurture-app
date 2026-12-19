@@ -6,7 +6,7 @@
     <link rel="icon" type="image/x-icon" href="/Assets/nurture_icon.ico">
     <title>Nurture | Meta, Guides, Assets, & Communities</title>
     
-    <link rel="stylesheet" href="/Assets/common.css?v=6">
+    <link rel="stylesheet" href="/Assets/common.css?v=7">
     <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.2/gsap.min.js"></script>
 
     <!-- Vercel Analytics -->
@@ -142,23 +142,67 @@
             border-color: #ffffff;
         }
 
-        .qj-section-label {
-            font-size: 0.72em;
-            text-transform: uppercase;
-            letter-spacing: 0.9px;
-            color: #c4b5e8;
-            font-weight: bold;
-            margin: 2px 0 8px 2px;
+        .qj-collapsible-group {
+            display: flex;
+            flex-direction: column;
+        }
+
+        .qj-section-toggle {
             display: flex;
             align-items: center;
             justify-content: space-between;
+            gap: 8px;
+            width: 100%;
+            padding: 7px 9px;
+            margin-bottom: 9px;
+            background: rgba(168, 139, 250, 0.1);
+            border: 1px solid rgba(168, 139, 250, 0.24);
+            border-radius: 11px 4px 11px 4px;
+            color: #e2d4ff;
+            font-size: 0.86em;
+            text-transform: uppercase;
+            letter-spacing: 0.7px;
+            font-weight: bold;
+            cursor: pointer;
+            transition: background 0.16s ease, border-color 0.16s ease, color 0.16s ease;
+        }
+
+        .qj-section-toggle:hover {
+            background: rgba(168, 139, 250, 0.2);
+            border-color: rgba(255, 209, 71, 0.6);
+            color: #ffffff;
+        }
+
+        .qj-toggle-left {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .qj-section-arrow {
+            display: inline-block;
+            font-size: 1.05em;
+            color: #ffd147;
+            transition: transform 0.18s ease;
+        }
+
+        .qj-collapsible-group.is-collapsed .qj-section-arrow {
+            transform: rotate(-90deg);
+        }
+
+        .qj-collapsible-group.is-collapsed .qj-section-toggle {
+            margin-bottom: 0;
+        }
+
+        .qj-collapsible-group.is-collapsed .qj-list {
+            display: none;
         }
 
         .qj-list {
             display: flex;
             flex-direction: column;
-            gap: 8px;
-            max-height: 280px;
+            gap: 9px;
+            max-height: 310px;
             overflow-y: auto;
             padding-right: 3px;
         }
@@ -166,8 +210,8 @@
         .qj-item-row {
             display: flex;
             align-items: center;
-            gap: 9px;
-            padding: 8px 10px;
+            gap: 10px;
+            padding: 9px 11px;
             border-radius: 13px 4px 13px 4px;
             background: rgba(20, 15, 34, 0.9);
             border: 1px solid rgba(168, 139, 250, 0.22);
@@ -184,9 +228,9 @@
         }
 
         .qj-item-icon {
-            width: 30px;
-            height: 30px;
-            border-radius: 8px 3px 8px 3px;
+            width: 36px;
+            height: 36px;
+            border-radius: 9px 3px 9px 3px;
             object-fit: cover;
             border: 1px solid rgba(226, 212, 255, 0.3);
             flex-shrink: 0;
@@ -199,7 +243,7 @@
         }
 
         .qj-item-name {
-            font-size: 0.82em;
+            font-size: 0.95em;
             font-weight: bold;
             color: #f4f0ff;
             white-space: nowrap;
@@ -208,26 +252,27 @@
         }
 
         .qj-item-sub {
-            font-size: 0.7em;
-            color: #a99ec7;
+            font-size: 0.82em;
+            color: #b8a6e8;
             white-space: nowrap;
             overflow: hidden;
             text-overflow: ellipsis;
-            margin-top: 2px;
+            margin-top: 3px;
         }
 
         .qj-mini-links {
             display: flex;
-            gap: 4px;
-            margin-top: 4px;
+            gap: 5px;
+            margin-top: 5px;
+            flex-wrap: wrap;
         }
 
         .qj-mini-pill {
-            font-size: 0.66em;
-            padding: 1px 6px;
-            border-radius: 6px 2px 6px 2px;
-            background: rgba(104, 70, 198, 0.28);
-            border: 1px solid rgba(168, 139, 250, 0.38);
+            font-size: 0.76em;
+            padding: 2px 7px;
+            border-radius: 7px 2px 7px 2px;
+            background: rgba(104, 70, 198, 0.3);
+            border: 1px solid rgba(168, 139, 250, 0.42);
             color: #e2d4ff;
             text-decoration: none;
             font-weight: bold;
@@ -1522,25 +1567,35 @@
                     </button>
                 </div>
 
-                <div class="qj-section-label">
-                    <span>Starred Games</span>
-                    <span id="qjStarCount" style="color:#ffd147;">0</span>
-                </div>
-                <div id="qjStarredList" class="qj-list">
-                    <div style="font-size:0.78em; color:#a99ec7; padding:6px 4px; line-height:1.45;">
-                        Loading starred games...
+                <div class="qj-collapsible-group" id="qjGroupStarred" data-qj-section="starred">
+                    <button type="button" class="qj-section-toggle" onclick="toggleQuickJumpSection('starred')" aria-expanded="true">
+                        <span class="qj-toggle-left">
+                            <span class="qj-section-arrow">▾</span>
+                            <span>Starred Games</span>
+                        </span>
+                        <span id="qjStarCount" style="color:#ffd147;">0</span>
+                    </button>
+                    <div id="qjStarredList" class="qj-list">
+                        <div style="font-size:0.86em; color:#a99ec7; padding:6px 4px; line-height:1.45;">
+                            Loading starred games...
+                        </div>
                     </div>
                 </div>
 
                 <div class="qj-divider"></div>
 
-                <div class="qj-section-label">
-                    <span>Fresh Patches & Edits</span>
-                    <span style="color:#5cd69a;">Live</span>
-                </div>
-                <div id="qjActivityList" class="qj-list">
-                    <div style="font-size:0.78em; color:#a99ec7; padding:6px 4px;">
-                        Scanning library...
+                <div class="qj-collapsible-group" id="qjGroupActivity" data-qj-section="activity">
+                    <button type="button" class="qj-section-toggle" onclick="toggleQuickJumpSection('activity')" aria-expanded="true">
+                        <span class="qj-toggle-left">
+                            <span class="qj-section-arrow">▾</span>
+                            <span>Fresh Patches & Edits</span>
+                        </span>
+                        <span style="color:#5cd69a;">Live</span>
+                    </button>
+                    <div id="qjActivityList" class="qj-list">
+                        <div style="font-size:0.86em; color:#a99ec7; padding:6px 4px;">
+                            Scanning library...
+                        </div>
                     </div>
                 </div>
             </div>
@@ -1549,21 +1604,20 @@
         <div class="center-main-col" id="centerMainCol">
             <div class="about-us hero-showcase" style="margin-top: 0;">
                 <div class="hero-media-stage" id="heroMediaStage">
-                    <img id="heroMediaImg" src="/Assets/nurture_icon.webp" alt="Nurture Showcase" class="hero-logo-img" referrerpolicy="no-referrer">
-                    <video id="heroMediaVideo" class="hero-logo-video" autoplay loop muted playsinline style="display:none;"></video>
+                    <img id="heroMediaImg" src="/Assets/nurture_hero_image.webp" alt="Nurture Hero" class="hero-logo-img" onerror="this.src='/Assets/nurture_icon.webp'">
                 </div>
                 <h1 style="font-size: 2.6em; margin: 0 0 10px 0;">
                     Nurture
                 </h1>
                 <p style="font-size: 1.15em; color: #f4f0ff; margin: 0 0 6px 0; max-width: 680px; line-height: 1.45;">
-                    The Community Game Library for <b>Guides, Calculators & Tools, Active Redeem Codes, Datamined Assets, and Mods</b>.
+                    The Community Game Data Library for <b>Guides, Tools, Codes, Assets, and Mods</b>.
                 </p>
                 <p style="font-size: 0.92em; color: #d0c2f7; margin: 0; max-width: 600px;">
                     Select any game below to browse vetted resources or contribute your own links to earn leaderboard points!
                 </p>
             </div>
 
-            <!-- Iwara-Style Expandable Changelog Box (Collapsed by Default) -->
+            <!-- Expandable Changelog Box (Collapsed by Default) -->
             <div class="changelog-panel" id="changelogPanel">
                 <div class="changelog-header-bar" onclick="toggleChangelogBox()">
                     <div class="changelog-header-left">
@@ -1584,7 +1638,7 @@
 
             <div class="search-filter-bar">
                 <button type="button" id="railRestoreBtn" class="rail-restore-btn" onclick="toggleQuickJumpRail(false)" title="Show Starred Quick-Jump Panel">
-                    ★ Quick-Jump
+                    Highlights
                 </button>
                 <div class="search-field-shell">
                     <button type="button" id="searchToggle" class="search-icon-btn" title="Focus Search" onclick="document.getElementById('searchInput').focus()">
@@ -2051,7 +2105,7 @@
     </div>
 
     <!-- Shared Logic -->
-    <script src="/Assets/common.js?v=6"></script>
+    <script src="/Assets/common.js?v=7"></script>
     <script src="/Assets/changelog.js"></script>
 
     <!-- Page Specific Script -->
@@ -2076,9 +2130,37 @@
             wrapper.classList.toggle('left-rail-collapsed', collapsed);
         }
 
+        applyQuickJumpSectionsState();
+
         function toggleQuickJumpRail(collapse) {
             localStorage.setItem('nurture_quick_rail_collapsed', collapse ? 'true' : 'false');
             applyQuickJumpRailState();
+        }
+
+        const QJ_SECTIONS_STORAGE_KEY = 'nurture_qj_collapsed_sections';
+
+        function applyQuickJumpSectionsState() {
+            let collapsed = [];
+            try { collapsed = JSON.parse(localStorage.getItem(QJ_SECTIONS_STORAGE_KEY) || '[]'); } catch (e) {}
+            document.querySelectorAll('[data-qj-section]').forEach(group => {
+                const key = group.getAttribute('data-qj-section');
+                const isCollapsed = collapsed.includes(key);
+                group.classList.toggle('is-collapsed', isCollapsed);
+                const btn = group.querySelector('.qj-section-toggle');
+                if (btn) btn.setAttribute('aria-expanded', String(!isCollapsed));
+            });
+        }
+
+        function toggleQuickJumpSection(sectionKey) {
+            let collapsed = [];
+            try { collapsed = JSON.parse(localStorage.getItem(QJ_SECTIONS_STORAGE_KEY) || '[]'); } catch (e) {}
+            if (collapsed.includes(sectionKey)) {
+                collapsed = collapsed.filter(k => k !== sectionKey);
+            } else {
+                collapsed.push(sectionKey);
+            }
+            localStorage.setItem(QJ_SECTIONS_STORAGE_KEY, JSON.stringify(collapsed));
+            applyQuickJumpSectionsState();
         }
 
         // Keep Quick-Jump Rail on the opposite side whenever the user moves the Leaderboard left/right
@@ -2124,7 +2206,7 @@
 
             if (starredList.length === 0) {
                 starredBox.innerHTML = `
-                    <div style="font-size:0.78em; color:#a99ec7; padding:8px 6px; line-height:1.45; background:rgba(15,10,28,0.6); border:1px dashed rgba(168,139,250,0.3); border-radius:12px 4px 12px 4px;">
+                    <div style="font-size:0.86em; color:#a99ec7; padding:8px 6px; line-height:1.45; background:rgba(15,10,28,0.6); border:1px dashed rgba(168,139,250,0.3); border-radius:12px 4px 12px 4px;">
                         Click the <b>★</b> star on any game card to pin instant shortcuts here!
                     </div>
                 `;
@@ -2179,7 +2261,7 @@
             const topEvents = recentEvents.slice(0, 6);
 
             if (topEvents.length === 0) {
-                activityBox.innerHTML = `<div style="font-size:0.78em; color:#a99ec7; padding:6px 4px;">No recent patches or edits in the last 14 days.</div>`;
+                activityBox.innerHTML = `<div style="font-size:0.86em; color:#a99ec7; padding:6px 4px;">No recent patches or edits in the last 14 days.</div>`;
             } else {
                 activityBox.innerHTML = topEvents.map(ev => {
                     const isPatch = ev.type === 'update';
@@ -2273,58 +2355,6 @@
             if (isNaN(d.getTime())) return '';
             return `${months[d.getMonth()]} ${d.getDate()}`;
         };
-
-        // --- HERO IMGUR ALBUM ROTATOR (5s INTERVAL WHEN > 1 ITEM) ---
-        let heroAlbumItems = [];
-        let heroAlbumIdx = 0;
-        let heroRotateTimer = null;
-
-        function renderHeroMediaItem(item) {
-            const imgEl = document.getElementById('heroMediaImg');
-            const vidEl = document.getElementById('heroMediaVideo');
-            if (!imgEl || !vidEl || !item || !item.url) return;
-
-            if (item.type === 'video') {
-                imgEl.style.display = 'none';
-                vidEl.classList.add('is-fading');
-                vidEl.style.display = 'block';
-                setTimeout(() => {
-                    vidEl.src = item.url;
-                    vidEl.play().catch(() => {});
-                    vidEl.classList.remove('is-fading');
-                }, 180);
-            } else {
-                vidEl.pause();
-                vidEl.style.display = 'none';
-                imgEl.classList.add('is-fading');
-                imgEl.style.display = 'block';
-                setTimeout(() => {
-                    imgEl.src = item.url;
-                    imgEl.classList.remove('is-fading');
-                }, 180);
-            }
-        }
-
-        async function initHeroAlbumRotator() {
-            try {
-                const data = await window.fetchWithLocalCache('/api/hero-media', 'nurture_cache_hero_imgur_J4BrppW', 15 * 60 * 1000);
-                if (!data || !Array.isArray(data.items) || data.items.length === 0) return;
-
-                heroAlbumItems = data.items;
-                heroAlbumIdx = 0;
-                renderHeroMediaItem(heroAlbumItems[0]);
-
-                if (heroRotateTimer) clearInterval(heroRotateTimer);
-                if (heroAlbumItems.length > 1) {
-                    heroRotateTimer = setInterval(() => {
-                        if (document.visibilityState !== 'visible') return;
-                        if (document.body.classList.contains('low-spec-mode')) return;
-                        heroAlbumIdx = (heroAlbumIdx + 1) % heroAlbumItems.length;
-                        renderHeroMediaItem(heroAlbumItems[heroAlbumIdx]);
-                    }, 5000);
-                }
-            } catch (e) {}
-        }
 
         // --- APP STORE-STYLE EVENTS + PATCH NOTES MODAL ---
         async function openAppUpdateModal(gameId) {
@@ -3138,7 +3168,6 @@
 
         document.addEventListener('DOMContentLoaded', () => {
             fetchInitialData();
-            initHeroAlbumRotator();
             
             // Attach Tag Filter Listener
             // const tagFilter = document.getElementById('tagFilter');

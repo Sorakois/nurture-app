@@ -440,8 +440,7 @@ window.invalidateLocalCache = function(prefix = 'nurture_cache_') {
 
 // --- UI Render Helpers ---
 function renderLoggedOutUI(container) {
-    const profileSvg = `<svg viewBox="0 0 24 24"><path d="M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z"/></svg>`;
-    const settingsSvg = `<svg viewBox="0 0 24 24"><path d="M19.14,12.94c0.04-0.3,0.06-0.61,0.06-0.94c0-0.32-0.02-0.64-0.06-0.94l2.03-1.58c0.18-0.14,0.23-0.41,0.12-0.61l-1.92-3.32c-0.12-0.22-0.37-0.29-0.59-0.22l-2.39,0.96c-0.5-0.38-1.03-0.7-1.62-0.94L14.4,2.81c-0.04-0.24-0.24-0.41-0.48-0.41h-3.84c-0.24,0-0.43,0.17-0.47,0.41L9.25,5.35C8.66,5.59,8.12,5.92,7.63,6.29L5.24,5.33c-0.22-0.08-0.47,0-0.59,0.22L2.73,8.87C2.62,9.08,2.66,9.34,2.86,9.48l2.03,1.58C4.84,11.36,4.8,11.69,4.8,12s0.02,0.64,0.06,0.94l-2.03,1.58c-0.18,0.14-0.23,0.41-0.12,0.61l1.92,3.32c0.12,0.22,0.37,0.29,0.59,0.22l2.39-0.96c0.5,0.38,1.03,0.7,1.62,0.94l0.36,2.54c0.05,0.24,0.24,0.41,0.48,0.41h3.84c0.24,0,0.43-0.17,0.47-0.41l0.36-2.54c0.59-0.24,1.13-0.56,1.62-0.94l2.39,0.96c0.22,0.08,0.47,0,0.59-0.22l1.92-3.32c0.12-0.22,0.07-0.49-0.12-0.61L19.14,12.94z M12,15.6c-1.98,0-3.6-1.62-3.6-3.6s1.62-3.6,3.6-3.6s3.6,1.62,3.6,3.6S13.98,15.6,12,15.6z"/></svg>`;
+    const settingsSvg = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.14,12.94c0.04-0.3,0.06-0.61,0.06-0.94c0-0.32-0.02-0.64-0.06-0.94l2.03-1.58c0.18-0.14,0.23-0.41,0.12-0.61l-1.92-3.32c-0.12-0.22-0.37-0.29-0.59-0.22l-2.39,0.96c-0.5-0.38-1.03-0.7-1.62-0.94L14.4,2.81c-0.04-0.24-0.24-0.41-0.48-0.41h-3.84c-0.24,0-0.43,0.17-0.47,0.41L9.25,5.35C8.66,5.59,8.12,5.92,7.63,6.29L5.24,5.33c-0.22-0.08-0.47,0-0.59,0.22L2.73,8.87C2.62,9.08,2.66,9.34,2.86,9.48l2.03,1.58C4.84,11.36,4.8,11.69,4.8,12s0.02,0.64,0.06,0.94l-2.03,1.58c-0.18,0.14-0.23,0.41-0.12,0.61l1.92,3.32c0.12,0.22,0.37,0.29,0.59,0.22l2.39-0.96c0.5,0.38,1.03,0.7,1.62,0.94l0.36,2.54c0.05,0.24,0.24,0.41,0.48,0.41h3.84c0.24,0,0.43-0.17,0.47-0.41l0.36-2.54c0.59-0.24,1.13-0.56,1.62-0.94l2.39,0.96c0.22,0.08,0.47,0,0.59-0.22l1.92-3.32c0.12-0.22,0.07-0.49-0.12-0.61L19.14,12.94z M12,15.6c-1.98,0-3.6-1.62-3.6-3.6s1.62-3.6,3.6-3.6s3.6,1.62,3.6,3.6S13.98,15.6,12,15.6z"/></svg>`;
     container.innerHTML = `
         <div class="banner-primary-actions">
             <div class="no-ads-cta-wrap">
@@ -451,22 +450,18 @@ function renderLoggedOutUI(container) {
                 </a>
                 <span class="no-ads-sub-label">Link Discord = No Ads FOREVER</span>
             </div>
-            <button type="button" class="social-button" onclick="window.requireAuth('view your profile, favorites, and notebook')" title="View My Profile">
-                ${profileSvg}
-                <span class="sub-text">Profile</span>
-            </button>
             ${getMobileTrophyBtnHtml()}
             ${getMobileHamburgerBtnHtml()}
         </div>
         <div class="banner-secondary-actions" id="mobileDropdownMenu">
-            <button type="button" class="social-button settings-button" onclick="openSettingsModal()" title="Display & Accessibility Settings">
-                ${settingsSvg} <span class="sub-text">Settings</span>
+            <button type="button" class="social-button settings-button icon-only-btn" onclick="openSettingsModal()" title="Display & Accessibility Settings" aria-label="Settings">
+                ${settingsSvg}
             </button>
-            <a href="https://discord.gg/nurture" target="_blank" class="social-button nurture-discord-button">
+            <a href="https://discord.gg/nurture" target="_blank" rel="noopener noreferrer" class="social-button nurture-discord-button">
                 <img src="/Assets/nurture_icon.webp" alt="Nurture Discord"><span class="sub-text">Nurture Discord</span>
             </a>
-            <a href="https://ko-fi.com/sorakoi" target="_blank" class="social-button kofi-button">
-                <img src="/Assets/kofi_icon.webp" alt="Ko-fi Icon"><span class="sub-text">Ko-fi</span>
+            <a href="https://ko-fi.com/sorakoi" target="_blank" rel="noopener noreferrer" class="social-button kofi-button icon-only-btn" title="Support on Ko-fi" aria-label="Ko-fi">
+                <img src="/Assets/kofi_icon.webp" alt="Ko-fi">
             </a>
         </div>
     `;
@@ -491,44 +486,40 @@ function renderLoggedInUI(container, user) {
     const avatarUrl = window.getUserAvatarUrl(user);
     const nurtureDiscordButton = user.isNurtureMember ? '' : `
         <div class="no-ads-cta-wrap">
-            <a href="https://discord.gg/nurture" target="_blank" class="social-button nurture-discord-button no-ads-pulse-btn">
-                <img src="/Assets/nurture_icon.webp"><span class="sub-text">Nurture Discord</span>
+            <a href="https://discord.gg/nurture" target="_blank" rel="noopener noreferrer" class="social-button nurture-discord-button no-ads-pulse-btn">
+                <img src="/Assets/nurture_icon.webp" alt="Nurture Discord"><span class="sub-text">Nurture Discord</span>
             </a>
             <span class="no-ads-sub-label">Join Server = No Ads FOREVER</span>
         </div>
     `;
     
-    const profileSvg = `<svg viewBox="0 0 24 24" style="fill:#140e21;"><path d="M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z"/></svg>`;
-    const mailboxSvg = `<svg viewBox="0 0 24 24"><path d="M20 4H4c-1.1 0-1.99.9-1.99 2L2 18c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zm0 4l-8 5-8-5V6l8 5 8-5v2z"/></svg>`;
-    const settingsSvg = `<svg viewBox="0 0 24 24"><path d="M19.14,12.94c0.04-0.3,0.06-0.61,0.06-0.94c0-0.32-0.02-0.64-0.06-0.94l2.03-1.58c0.18-0.14,0.23-0.41,0.12-0.61l-1.92-3.32c-0.12-0.22-0.37-0.29-0.59-0.22l-2.39,0.96c-0.5-0.38-1.03-0.7-1.62-0.94L14.4,2.81c-0.04-0.24-0.24-0.41-0.48-0.41h-3.84c-0.24,0-0.43,0.17-0.47,0.41L9.25,5.35C8.66,5.59,8.12,5.92,7.63,6.29L5.24,5.33c-0.22-0.08-0.47,0-0.59,0.22L2.73,8.87C2.62,9.08,2.66,9.34,2.86,9.48l2.03,1.58C4.84,11.36,4.8,11.69,4.8,12s0.02,0.64,0.06,0.94l-2.03,1.58c-0.18,0.14-0.23,0.41-0.12,0.61l1.92,3.32c0.12,0.22,0.37,0.29,0.59,0.22l2.39-0.96c0.5,0.38,1.03,0.7,1.62,0.94l0.36,2.54c0.05,0.24,0.24,0.41,0.48,0.41h3.84c0.24,0,0.43-0.17,0.47-0.41l0.36-2.54c0.59-0.24,1.13-0.56,1.62-0.94l2.39,0.96c0.22,0.08,0.47,0,0.59-0.22l1.92-3.32c0.12-0.22,0.07-0.49-0.12-0.61L19.14,12.94z M12,15.6c-1.98,0-3.6-1.62-3.6-3.6s1.62-3.6,3.6-3.6s3.6,1.62,3.6,3.6S13.98,15.6,12,15.6z"/></svg>`;
+    const mailboxSvg = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 4H4c-1.1 0-1.99.9-1.99 2L2 18c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zm0 4l-8 5-8-5V6l8 5 8-5v2z"/></svg>`;
+    const settingsSvg = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.14,12.94c0.04-0.3,0.06-0.61,0.06-0.94c0-0.32-0.02-0.64-0.06-0.94l2.03-1.58c0.18-0.14,0.23-0.41,0.12-0.61l-1.92-3.32c-0.12-0.22-0.37-0.29-0.59-0.22l-2.39,0.96c-0.5-0.38-1.03-0.7-1.62-0.94L14.4,2.81c-0.04-0.24-0.24-0.41-0.48-0.41h-3.84c-0.24,0-0.43,0.17-0.47,0.41L9.25,5.35C8.66,5.59,8.12,5.92,7.63,6.29L5.24,5.33c-0.22-0.08-0.47,0-0.59,0.22L2.73,8.87C2.62,9.08,2.66,9.34,2.86,9.48l2.03,1.58C4.84,11.36,4.8,11.69,4.8,12s0.02,0.64,0.06,0.94l-2.03,1.58c-0.18,0.14-0.23,0.41-0.12,0.61l1.92,3.32c0.12,0.22,0.37,0.29,0.59,0.22l2.39-0.96c0.5,0.38,1.03,0.7,1.62,0.94l0.36,2.54c0.05,0.24,0.24,0.41,0.48,0.41h3.84c0.24,0,0.43-0.17,0.47-0.41l0.36-2.54c0.59-0.24,1.13-0.56,1.62-0.94l2.39,0.96c0.22,0.08,0.47,0,0.59-0.22l1.92-3.32c0.12-0.22,0.07-0.49-0.12-0.61L19.14,12.94z M12,15.6c-1.98,0-3.6-1.62-3.6-3.6s1.62-3.6,3.6-3.6s3.6,1.62,3.6,3.6S13.98,15.6,12,15.6z"/></svg>`;
     const signOutDoorSvg = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17 7l-1.41 1.41L18.17 11H8v2h10.17l-2.58 2.58L17 17l5-5zM4 5h8V3H4c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h8v-2H4V5z"/></svg>`;
     
     container.innerHTML = `
         <div class="banner-primary-actions">
-            <div class="user-profile-badge" style="cursor:pointer;" onclick="window.location.href='/profile/${user.discordId}'" title="Account: ${user.username}">
-                <img src="${avatarUrl}" class="user-avatar">
+            <div class="user-profile-badge" style="cursor:pointer;" onclick="window.location.href='/profile/${user.discordId}'" title="Open My Profile (${user.username})">
+                <img src="${avatarUrl}" class="user-avatar" alt="${user.username}">
                 <span class="user-name">${user.username}</span>
                 <a href="/auth/logout" class="sign-out-btn desktop-only-signout" title="Sign Out" aria-label="Sign Out" onclick="event.stopPropagation(); clearCachedAuth()">
                     ${signOutDoorSvg}
                 </a>
             </div>
-            <a href="/profile/${user.discordId}" class="social-button btn-floral pollen" title="Open My Profile & Canvas">
-                ${profileSvg}
-                <span class="sub-text" style="color:#140e21;">My Profile</span>
-            </a>
             ${getMobileTrophyBtnHtml()}
             ${getMobileHamburgerBtnHtml()}
         </div>
         <div class="banner-secondary-actions" id="mobileDropdownMenu">
-            <button type="button" class="social-button mailbox-button" onclick="openMailboxModal()">
-                ${mailboxSvg} <span class="sub-text">Mailbox <span id="unreadBadge" style="display:none; background:#ff5555; border-radius:10px; padding:2px 6px; margin-left:4px;">0</span></span>
+            <button type="button" class="social-button mailbox-button icon-only-btn" onclick="openMailboxModal()" title="Mailbox" aria-label="Mailbox">
+                ${mailboxSvg}
+                <span id="unreadBadge" class="mailbox-unread-pill">0</span>
             </button>
-            <button type="button" class="social-button settings-button" onclick="openSettingsModal()">
-                ${settingsSvg} <span class="sub-text">Settings</span>
+            <button type="button" class="social-button settings-button icon-only-btn" onclick="openSettingsModal()" title="Display & Accessibility Settings" aria-label="Settings">
+                ${settingsSvg}
             </button>
             ${nurtureDiscordButton}
-            <a href="https://ko-fi.com/sorakoi" target="_blank" rel="noopener noreferrer" class="social-button kofi-button">
-                <img src="/Assets/kofi_icon.webp" alt="Ko-fi"><span class="sub-text">Ko-fi</span>
+            <a href="https://ko-fi.com/sorakoi" target="_blank" rel="noopener noreferrer" class="social-button kofi-button icon-only-btn" title="Support on Ko-fi" aria-label="Ko-fi">
+                <img src="/Assets/kofi_icon.webp" alt="Ko-fi">
             </a>
             <a href="/auth/logout" class="social-button blossom mobile-only-signout" onclick="clearCachedAuth()">
                 ${signOutDoorSvg} <span class="sub-text">Sign Out</span>
@@ -550,7 +541,7 @@ async function fetchUnreadMailCount(force = false) {
             const mobileDot = document.getElementById('mobileMenuUnreadDot');
             if (badge) {
                 badge.textContent = cachedCount;
-                badge.style.display = cachedCount > 0 ? 'inline-block' : 'none';
+                badge.style.display = cachedCount > 0 ? 'inline-flex' : 'none';
             }
             if (mobileDot) {
                 mobileDot.style.display = cachedCount > 0 ? 'block' : 'none';
@@ -570,7 +561,7 @@ async function fetchUnreadMailCount(force = false) {
         const mobileDot = document.getElementById('mobileMenuUnreadDot');
         if (badge) {
             badge.textContent = unread;
-            badge.style.display = unread > 0 ? 'inline-block' : 'none';
+            badge.style.display = unread > 0 ? 'inline-flex' : 'none';
         }
         if (mobileDot) {
             mobileDot.style.display = unread > 0 ? 'block' : 'none';
@@ -695,20 +686,26 @@ document.addEventListener('DOMContentLoaded', () => {
     const modalWrapper = document.createElement('div');
     modalWrapper.innerHTML = `
         <div id="mailboxModal" class="modal-overlay">
-            <div class="modal-window" style="max-width: 600px;">
+            <div class="modal-window" style="max-width: 640px;">
                 <button class="modal-close" onclick="closeMailboxModal()">×</button>
-                <h2 class="modal-title" style="display: flex; justify-content: space-between; align-items: center; padding-right: 42px;">
-                    <span>User Mailbox</span>
-                    <button class="btn-floral" onclick="markAllRead()" style="font-size: 0.5em; padding: 6px 12px;">✓ Mark All Read</button>
+                <h2 class="modal-title" style="display: flex; justify-content: space-between; align-items: center; padding-right: 42px; gap: 10px;">
+                    <span>Mailbox</span>
+                    <button type="button" class="btn-floral" onclick="markAllRead()" style="min-height: 32px; font-size: 0.48em; padding: 5px 12px;">✓ Mark All Read</button>
                 </h2>
-                <div id="mailboxContent" style="max-height: 350px; overflow-y: auto; margin-bottom: 16px; padding-right: 4px;">Loading messages...</div>
-                <button class="btn-floral blossom" style="width:100%; padding:12px;" onclick="openComposeModal()">Send New Message to Staff ✉️</button>
+                <div class="mail-filter-tabs" role="tablist">
+                    <button type="button" class="mail-filter-tab active" data-mail-filter="all" onclick="setMailboxFilter('all')">All</button>
+                    <button type="button" class="mail-filter-tab" data-mail-filter="staff" onclick="setMailboxFilter('staff')">Staff Mail</button>
+                    <button type="button" class="mail-filter-tab" data-mail-filter="contrib" onclick="setMailboxFilter('contrib')">Contributions</button>
+                </div>
+                <div id="mailboxContent" style="max-height: 390px; overflow-y: auto; margin-bottom: 14px; padding-right: 4px;">Loading messages...</div>
+                <button type="button" class="btn-floral blossom" style="width:100%; padding:11px;" onclick="openComposeModal()">✉ New Message to Staff</button>
             </div>
         </div>
         <div id="composeModal" class="modal-overlay">
             <div class="modal-window" style="max-width: 500px;">
                 <button class="modal-close" onclick="closeComposeModal()">×</button>
-                <h2 class="modal-title">🌺 Message Staff</h2>
+                <h2 class="modal-title" id="composeModalTitle">Message Staff</h2>
+                <div id="composeThreadBanner" style="display:none; font-size:0.8em; color:#ffd147; background:rgba(255,209,71,0.1); border:1px solid rgba(255,209,71,0.35); border-radius:10px 3px 10px 3px; padding:6px 10px; margin-bottom:10px;"></div>
                 <input type="text" id="mailSubject" class="floral-input" placeholder="Subject (Optional)..." style="margin-bottom:12px;">
                 <div class="req-field-row">
                     <textarea id="mailContent" class="floral-textarea" placeholder="Write your message here..." style="height:130px; resize:none;"></textarea>
@@ -716,7 +713,7 @@ document.addEventListener('DOMContentLoaded', () => {
                         <svg viewBox="0 0 24 24"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-2h2v2zm0-4h-2V7h2v6z"/></svg>
                     </span>
                 </div>
-                <button class="btn-floral blossom" style="width:100%; margin-top:14px; padding:12px;" onclick="sendMail()">🌸 Send Message</button>
+                <button type="button" class="btn-floral blossom" style="width:100%; margin-top:14px; padding:12px;" onclick="sendMail()">Send Message</button>
             </div>
         </div>
         <div id="userProfileModal" class="modal-overlay">
@@ -903,16 +900,42 @@ function openMailboxModal() {
     setTimeout(loadMailboxMessages, 50); 
 }
 
+let cachedMailboxItems = [];
+let activeMailboxFilter = 'all'; // 'all' | 'staff' | 'contrib'
+
+function setMailboxFilter(filterMode) {
+    activeMailboxFilter = filterMode;
+    document.querySelectorAll('.mail-filter-tab').forEach(btn => {
+        btn.classList.toggle('active', btn.getAttribute('data-mail-filter') === filterMode);
+    });
+    renderMailboxTree();
+}
+
 async function markAsRead(id, element) {
     try {
-        await fetch('/api/mailbox/mark-read', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ messageIds: [id] }) });
-        element.classList.remove('unread');
+        await fetch('/api/mailbox/mark-read', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ messageIds: [id] })
+        });
+        const cached = cachedMailboxItems.find(m => String(m.id) === String(id));
+        if (cached) cached.read = true;
+
+        if (element) {
+            element.classList.remove('unread');
+            element.onclick = null;
+            const badge = element.querySelector('.new-badge');
+            if (badge) badge.style.display = 'none';
+            const group = element.closest('.mail-thread-group');
+            if (group && group.querySelectorAll('.mail-reply-node.unread').length === 0) {
+                group.classList.remove('has-unread');
+                const rootBadge = group.querySelector('.mail-thread-header .new-badge');
+                if (rootBadge) rootBadge.style.display = 'none';
+            }
+        }
         sessionStorage.removeItem('nurture_mail_checked_at');
-        element.onclick = null;
-        const badge = element.querySelector('.new-badge');
-        if (badge) badge.style.display = 'none';
-        fetchUnreadMailCount();
-    } catch(e) {}
+        fetchUnreadMailCount(true);
+    } catch (e) {}
 }
 
 async function markAllRead() {
@@ -927,11 +950,242 @@ async function markAllRead() {
         window.showCustomAlert("Failed to mark messages as read.", "Mailbox Error");
     }
 }
+
+function toggleMailThreadGroup(headerEl) {
+    const group = headerEl.closest('.mail-thread-group');
+    if (!group) return;
+    group.classList.toggle('is-collapsed');
+}
+
+function renderMailboxTree() {
+    const container = document.getElementById('mailboxContent');
+    if (!container) return;
+
+    const escapeMail = (text) => (text || '').toString().replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
+
+    if (!cachedMailboxItems || cachedMailboxItems.length === 0) {
+        container.innerHTML = '<p style="color:#a99ec7; text-align:center; padding: 24px 0;">Your mailbox is peaceful and empty.</p>';
+        return;
+    }
+
+    // 1. Build parent -> children map
+    const byId = new Map();
+    cachedMailboxItems.forEach(item => byId.set(String(item.id), item));
+
+    const roots = [];
+    const childrenByParent = new Map();
+
+    cachedMailboxItems.forEach(item => {
+        const pId = item.parentId ? String(item.parentId) : null;
+        if (pId && byId.has(pId)) {
+            if (!childrenByParent.has(pId)) childrenByParent.set(pId, []);
+            childrenByParent.get(pId).push(item);
+        } else {
+            roots.push(item);
+        }
+    });
+
+    // 2. Build thread objects sorted by most recent activity (root OR latest reply)
+    let threads = roots.map(root => {
+        const replies = (childrenByParent.get(String(root.id)) || [])
+            .slice()
+            .sort((a, b) => new Date(a.date) - new Date(b.date)); // Chronological oldest -> newest inside tree
+
+        const latestActivityMs = Math.max(
+            new Date(root.date).getTime() || 0,
+            ...replies.map(r => new Date(r.date).getTime() || 0)
+        );
+        const isContrib = root.direction === 'OUTBOUND_CONTRIBUTION';
+        const rootUnread = !root.read && root.direction === 'INBOUND';
+        const hasUnreadChild = replies.some(r => !r.read && r.direction === 'INBOUND');
+
+        return {
+            root,
+            replies,
+            latestActivityMs,
+            isContrib,
+            hasUnread: rootUnread || hasUnreadChild
+        };
+    });
+
+    if (activeMailboxFilter === 'contrib') {
+        threads = threads.filter(t => t.isContrib);
+    } else if (activeMailboxFilter === 'staff') {
+        threads = threads.filter(t => !t.isContrib);
+    }
+
+    threads.sort((a, b) => {
+        if (a.hasUnread !== b.hasUnread) return b.hasUnread ? 1 : -1;
+        return b.latestActivityMs - a.latestActivityMs;
+    });
+
+    if (threads.length === 0) {
+        container.innerHTML = '<p style="color:#a99ec7; text-align:center; padding: 24px 0;">No messages in this tab yet.</p>';
+        return;
+    }
+
+    container.innerHTML = threads.map(t => {
+        const r = t.root;
+        const isStandaloneInbound = r.direction === 'INBOUND';
+        const rootUnread = !r.read && isStandaloneInbound;
+        const previewText = (r.content || '').replace(/\s+/g, ' ').trim().substring(0, 95);
+
+        let statusBadge = '';
+        if (t.isContrib) {
+            const st = (r.status || 'pending').toUpperCase();
+            const bg = st === 'APPROVED' ? 'rgba(92, 214, 154, 0.18)' : st === 'REJECTED' ? 'rgba(232, 93, 150, 0.18)' : 'rgba(255, 209, 71, 0.18)';
+            const border = st === 'APPROVED' ? '#5cd69a' : st === 'REJECTED' ? '#e85d96' : '#ffd147';
+            statusBadge = `<span class="floral-badge" style="margin:0; background:${bg}; color:${border}; border:1px solid ${border};">${st}</span>`;
+        } else {
+            statusBadge = `<span class="floral-badge" style="margin:0; background:rgba(168,139,250,0.16); color:#d0c2f7; border:1px solid rgba(168,139,250,0.4);">${isStandaloneInbound ? 'STAFF' : 'MAIL'}</span>`;
+        }
+
+        const newBadge = t.hasUnread ? `<span class="floral-badge new-badge" style="margin:0; background:#e85d96; color:#fff;">NEW</span>` : '';
+        const replyCountPill = t.replies.length > 0
+            ? `<span class="mail-reply-count-pill">${t.replies.length} ${t.replies.length === 1 ? 'reply' : 'replies'}</span>`
+            : '';
+
+        const repliesHtml = t.replies.length > 0 ? `
+            <div class="mail-tree-children">
+                ${t.replies.map(child => {
+                    const childUnread = !child.read && child.direction === 'INBOUND';
+                    const senderHtml = child.direction === 'INBOUND'
+                        ? `<span style="display:inline-flex; align-items:center; gap:6px;"><img src="${escapeMail(child.adminAvatar || 'https://cdn.discordapp.com/embed/avatars/0.webp')}" style="width:18px; height:18px; border-radius:50%; object-fit:cover; border:1px solid #9d8ec7;"><b>${escapeMail(child.adminUsername || 'Staff')}</b></span>`
+                        : `<b>You</b>`;
+                    return `
+                        <div class="mail-reply-node ${childUnread ? 'unread' : ''}" ${childUnread ? `onclick="markAsRead('${escapeMail(child.id)}', this)"` : ''}>
+                            <div class="mail-reply-header">
+                                <div style="display:flex; align-items:center; gap:6px;">
+                                    ${senderHtml}
+                                    ${child.subject ? `<span style="color:#ffd147;">• ${escapeMail(child.subject)}</span>` : ''}
+                                    ${childUnread ? `<span class="floral-badge new-badge" style="margin:0; background:#e85d96; color:#fff;">NEW</span>` : ''}
+                                </div>
+                                <span class="mail-thread-date">${new Date(child.date).toLocaleDateString()}</span>
+                            </div>
+                            <div class="mail-reply-content">${escapeMail(child.content)}</div>
+                        </div>
+                    `;
+                }).join('')}
+            </div>
+        ` : '';
+
+        // Allow replying directly inside user-initiated Staff Mail threads
+        const replyFooterHtml = (!t.isContrib && r.direction === 'OUTBOUND') ? `
+            <div class="mail-thread-footer">
+                <button type="button" class="mail-inline-reply-btn" onclick="openComposeModal('${escapeMail(r.id)}', '${escapeMail(r.subject).replace(/'/g, "\\'")}')">
+                    ↩ Reply in Thread
+                </button>
+            </div>
+        ` : '';
+
+        const headerClickAction = rootUnread
+            ? `toggleMailThreadGroup(this); markAsRead('${escapeMail(r.id)}', this.closest('.mail-thread-group'));`
+            : `toggleMailThreadGroup(this);`;
+
+        return `
+            <div class="mail-thread-group ${t.hasUnread ? 'has-unread' : 'is-collapsed'}">
+                <div class="mail-thread-header" onclick="${headerClickAction}">
+                    <div class="mail-thread-header-left">
+                        <span class="mail-tree-chevron">▾</span>
+                        ${statusBadge}
+                        <div class="mail-thread-title-wrap">
+                            <div class="mail-thread-subject">${escapeMail(r.subject || 'Message')}</div>
+                            <div class="mail-thread-preview">${escapeMail(previewText)}</div>
+                        </div>
+                    </div>
+                    <div class="mail-thread-meta-right">
+                        ${newBadge}
+                        ${replyCountPill}
+                        <span class="mail-thread-date">${new Date(t.latestActivityMs).toLocaleDateString()}</span>
+                    </div>
+                </div>
+                <div class="mail-thread-body">
+                    <div class="mail-root-content">${escapeMail(r.content)}</div>
+                    ${repliesHtml}
+                    ${replyFooterHtml}
+                </div>
+            </div>
+        `;
+    }).join('');
+}
+
+async function loadMailboxMessages() {
+    const container = document.getElementById('mailboxContent');
+    try {
+        const res = await fetch('/api/mailbox');
+        const mail = await res.json();
+        window.invalidateLocalCache();
+        cachedMailboxItems = Array.isArray(mail) ? mail : [];
+        renderMailboxTree();
+    } catch (e) {
+        if (container) container.innerHTML = '<p style="color:#d96b98; text-align:center;">Failed to load mailbox.</p>';
+    }
+}
+
+async function sendMail() {
+    const subject = document.getElementById('mailSubject').value;
+    const content = document.getElementById('mailContent').value;
+    if (!content.trim()) return window.showCustomAlert('Message content cannot be blank.', 'Missing Message');
+    try {
+        const res = await fetch('/api/mailbox/send', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ subject, content, parentId: activeReplyParentId })
+        });
+        if (res.ok) {
+            const wasReply = Boolean(activeReplyParentId);
+            activeReplyParentId = null;
+            closeComposeModal();
+            document.getElementById('mailSubject').value = '';
+            document.getElementById('mailContent').value = '';
+            if (document.getElementById('mailboxModal')?.classList.contains('active')) {
+                loadMailboxMessages();
+            }
+            window.showCustomAlert(
+                wasReply ? 'Your reply has been added to the thread and sent to staff!' : 'Your message has been sent to the staff on Discord!',
+                'Message Sent'
+            );
+        } else {
+            const err = await res.json().catch(() => ({}));
+            window.showCustomAlert(err.error || 'Failed to send message.', 'Error');
+        }
+    } catch (e) {
+        window.showCustomAlert('Failed to send message.', 'Error');
+    }
+}
+
 function closeMailboxModal() { document.getElementById('mailboxModal').classList.remove('active'); }
-function openComposeModal() { document.getElementById('composeModal').classList.add('active'); }
 function closeComposeModal() { document.getElementById('composeModal').classList.remove('active'); }
 function openSettingsModal() { document.getElementById('settingsModal').classList.add('active'); }
 function closeSettingsModal() { document.getElementById('settingsModal').classList.remove('active'); }
+let activeReplyParentId = null;
+
+function openComposeModal(parentId = null, prefillSubject = '') {
+    activeReplyParentId = parentId || null;
+    const titleEl = document.getElementById('composeModalTitle');
+    const bannerEl = document.getElementById('composeThreadBanner');
+    const subjEl = document.getElementById('mailSubject');
+
+    if (activeReplyParentId) {
+        if (titleEl) titleEl.textContent = 'Reply in Thread';
+        if (bannerEl) {
+            bannerEl.textContent = `Replying to: ${prefillSubject || 'Staff Thread'}`;
+            bannerEl.style.display = 'block';
+        }
+        if (subjEl) {
+            subjEl.value = prefillSubject || 'Staff Thread';
+            subjEl.readOnly = true;
+        }
+    } else {
+        if (titleEl) titleEl.textContent = 'Message Staff';
+        if (bannerEl) bannerEl.style.display = 'none';
+        if (subjEl) {
+            subjEl.readOnly = false;
+            if (prefillSubject) subjEl.value = prefillSubject;
+        }
+    }
+    document.getElementById('composeModal').classList.add('active');
+}
 async function openPointWeightsModal() {
     const modal = document.getElementById('pointWeightsModal');
     const container = document.getElementById('pointWeightsContainer');
@@ -939,10 +1193,10 @@ async function openPointWeightsModal() {
     modal.classList.add('active');
 
     let weights = {
-        CREATE_GAME: 5,
-        CREATE_GUIDE: 4,
-        CREATE_MOD: 4,
-        CREATE_ASSET: 3,
+        CREATE_GAME: 2,
+        CREATE_GUIDE: 2,
+        CREATE_MOD: 2,
+        CREATE_ASSET: 2,
         EDIT_GAME_INFO: 2,
         EDIT_GUIDE: 2,
         EDIT_MOD: 2,
@@ -1126,72 +1380,6 @@ async function openUserProfileModal(discordId, username = null) {
 }
 
 function closeUserProfileModal() { document.getElementById('userProfileModal').classList.remove('active'); }
-
-async function loadMailboxMessages() {
-    const container = document.getElementById('mailboxContent');
-    try {
-        const res = await fetch('/api/mailbox');
-        const mail = await res.json();
-        window.invalidateLocalCache();
-        if (!mail || mail.length === 0) {
-            container.innerHTML = '<p style="color:#a99ec7; text-align:center; padding: 20px 0;">🌱 Your mailbox is peaceful and empty.</p>';
-            return;
-        }
-        
-        container.innerHTML = mail.map(m => {
-            let senderInfo = '';
-            let statusBadge = '';
-            
-            if (m.direction === 'INBOUND') {
-                const avatar = m.adminAvatar || 'https://cdn.discordapp.com/embed/avatars/0.webp';
-                const name = m.adminUsername || 'Admin';
-                senderInfo = `<img src="${avatar}" style="width:22px;height:22px;border-radius:50%;vertical-align:middle;margin-right:6px; border: 1.5px solid #9d8ec7;"><b>${name}</b>`;
-            } else if (m.direction === 'OUTBOUND_CONTRIBUTION') {
-                senderInfo = `<b>🌸 Contribution</b>`;
-                const statusStr = (m.status || 'Pending').toUpperCase();
-                const bg = statusStr === 'APPROVED' ? 'rgba(123, 201, 150, 0.2)' : statusStr === 'REJECTED' ? 'rgba(217, 107, 152, 0.2)' : 'rgba(246, 200, 95, 0.2)';
-                const border = statusStr === 'APPROVED' ? '#7bc996' : statusStr === 'REJECTED' ? '#d96b98' : '#f6c85f';
-                statusBadge = `<span class="floral-badge" style="background:${bg}; color:${border}; border:1px solid ${border};">${statusStr}</span>`;
-            } else {
-                senderInfo = `<b>🍃 You</b>`;
-            }
-
-            const isUnread = !m.read && m.direction === 'INBOUND';
-            const newBadge = isUnread ? `<span class="floral-badge new-badge" style="background:#d96b98; color:#fff;">NEW</span>` : '';
-            const escapeMail = (text) => (text || '').replace(/[&<>"']/g, match => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[match]));
-
-            return `
-            <div class="floral-mail-card ${isUnread ? 'unread' : ''}" ${isUnread ? `onclick="markAsRead('${m.id}', this)"` : ''}>
-                <div style="display:flex; justify-content:space-between; font-size:0.85em; color:#b8a6e8; margin-bottom:8px; align-items:center;">
-                    <div>${senderInfo} — <span style="color:#f4f0ff;">${escapeMail(m.subject)}</span> ${statusBadge} ${newBadge}</div>
-                    <span style="font-size:0.85em; color:#887da8;">${new Date(m.date).toLocaleDateString()}</span>
-                </div>
-                <div style="color:#e5dcff; font-size:0.92em; white-space:pre-wrap; line-height:1.45;">${escapeMail(m.content)}</div>
-            </div>
-            `;
-        }).join('');
-    } catch (e) { container.innerHTML = '<p style="color:#d96b98;">Failed to load mailbox.</p>'; }
-}
-
-async function sendMail() {
-    const subject = document.getElementById('mailSubject').value;
-    const content = document.getElementById('mailContent').value;
-    if (!content) return window.showCustomAlert('Message content cannot be blank.', 'Missing Message');
-    try {
-        const res = await fetch('/api/mailbox/send', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ subject, content }) });
-        if (res.ok) {
-            closeComposeModal();
-            document.getElementById('mailSubject').value = '';
-            document.getElementById('mailContent').value = '';
-            window.showCustomAlert('Your message has been sent to the staff on Discord!', 'Message Sent');
-        } else {
-            const err = await res.json().catch(() => ({}));
-            window.showCustomAlert(err.error || 'Failed to send message.', 'Error');
-        }
-    } catch (e) {
-        window.showCustomAlert('Failed to send message.', 'Error');
-    }
-}
 
 function openAccessibilityReportModal() {
     closeSettingsModal();

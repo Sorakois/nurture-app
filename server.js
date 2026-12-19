@@ -177,7 +177,7 @@ const safeJsonLd = (obj) => JSON.stringify(obj).replace(/</g, '\\u003c');
 // 5. Only connect to MongoDB when a route actually needs database access
 app.use(async (req, res, next) => {
     const p = req.path;
-    if (p === '/api/point-weights' || p === '/api/hero-media' || p === '/robots.txt' || p === '/auth/discord' || p === '/auth/logout') {
+    if (p === '/api/point-weights' || p === '/robots.txt' || p === '/auth/discord' || p === '/auth/logout') {
         return next();
     }
     // Skip DB on / and /profile/:id for regular browsers (they load from localStorage/API)
@@ -236,44 +236,74 @@ const extractYouTubeId = (input) => {
 };
 
 // Converts raw contribution data into a clean, non-technical summary for Discord & User Mailboxes
-const formatContributionHumanReadable = (category, action, target, data) => {
-    if (!data || typeof data !== 'object') return 'No additional details.';
-    const labelMap = {
-        name: 'Game Name',
-        title: 'Title',
-        developer: 'Developer',
-        code: 'Coupon Code',
-        rewards: 'Rewards',
-        url: 'Link',
-        download_url: 'Download Link',
-        wiki_url: 'Mod Wiki Link',
-        redeem_portal_url: 'Redemption Page Link',
-        redeem_codes_url: 'Codes List Link',
-        author: 'Author / Info',
-        category: 'Category',
-        targetMod: 'For Mod / Modpack',
-        overview_text: 'Overview Text',
-        new_player_guide: 'New Player Guide Video',
-        new_player_video_id: 'New Player Video ID',
-        trailer_id: 'Trailer Video ID',
-        age: 'Age Rating (ESRB)',
-        tags: 'Tags',
-        commitMessage: 'Contributor Note',
-        // Story Map
-        chapterTitle: 'Chapter Title',
-        description: 'Description',
-        coverIcon: 'Chapter Icon',
-        eraLabel: 'Time Period / Era',
-        timeOrder: 'Chronological Row (1 = Oldest)',
-        parallelSlot: 'Horizontal Slot (Same-Time Position)',
-        summary: 'Lore Summary',
-        characters: 'Related Characters / Factions',
-        fromTitle: 'From Event (Older)',
-        toTitle: 'To Event (Newer / Concurrent)',
-        relationLabel: 'Connection Label'
-    };
+const resolveAbsoluteHttpsUrl = (rawUrl) => {
+    const trimmed = String(rawUrl || '').trim();
+    if (!trimmed) return '';
+    if (/^https:\/\//i.test(trimmed)) return trimmed;
+    if (trimmed.startsWith('/')) return `${CANONICAL_ORIGIN}${trimmed}`;
+    return '';
+};
 
-    const ignoredKeys = new Set(['id', 'platform', 'type', 'version', 'latest_version', 'last_major_update_date', 'latest_update_images', 'banner_url']);
+const resolveUserDiscordAvatarUrl = (user) => {
+    if (!user) return `${CANONICAL_ORIGIN}/Assets/placeholder_pfp.webp`;
+    if (user.customAvatar && /^https:\/\//i.test(user.customAvatar)) return user.customAvatar;
+    if (user.avatar && /^https:\/\//i.test(user.avatar)) return user.avatar;
+    if (user.avatar && user.discordId) {
+        return `https://cdn.discordapp.com/avatars/${user.discordId}/${user.avatar}.png?size=256`;
+    }
+    return `${CANONICAL_ORIGIN}/Assets/placeholder_pfp.webp`;
+};
+
+const CONTRIB_LABEL_MAP = {
+    name: 'Game Name',
+    title: 'Title',
+    developer: 'Developer',
+    code: 'Coupon Code',
+    rewards: 'Rewards',
+    url: 'Link',
+    download_url: 'Download Link',
+    wiki_url: 'Mod Wiki Link',
+    redeem_portal_url: 'Redemption Page Link',
+    redeem_codes_url: 'Codes List Link',
+    twitter_url: 'Official X / Twitter',
+    youtube_channel_url: 'Official YouTube Channel',
+    author: 'Author / Info',
+    category: 'Category',
+    platform: 'Platform',
+    platform_tag: 'Platform',
+    type: 'Format / Type',
+    version: 'Version',
+    targetMod: 'For Mod / Modpack',
+    overview_text: 'Overview Text',
+    new_player_guide: 'New Player Guide Video',
+    new_player_video_id: 'New Player Video ID',
+    trailer_id: 'Trailer Video ID',
+    age: 'Age Rating (ESRB)',
+    tags: 'Tags',
+    banner_url: 'Game Icon',
+    commitMessage: 'Contributor Note',
+    chapterTitle: 'Chapter Title',
+    description: 'Description',
+    coverIcon: 'Chapter Icon',
+    eraLabel: 'Time Period / Era',
+    timeOrder: 'Chronological Row (1 = Oldest)',
+    parallelSlot: 'Horizontal Slot',
+    summary: 'Lore Summary',
+    characters: 'Related Characters / Factions',
+    fromTitle: 'From Event (Older)',
+    toTitle: 'To Event (Newer / Concurrent)',
+    relationLabel: 'Connection Label'
+};
+
+// Converts raw contribution data into a clean, non-technical summary for Discord & User Mailboxes
+const formatContributionHumanReadable = (category, action, target, data, { forDiscord = false } = {}) => {
+    if (!data || typeof data !== 'object') return 'No additional details.';
+
+    const ignoredKeys = new Set([
+        'id', 'platform', 'type', 'version',
+        'latest_version', 'last_major_update_date', 'latest_update_images',
+        'banner_url', 'customAvatar'
+    ]);
     const lines = [];
 
     for (const [key, rawVal] of Object.entries(data)) {
@@ -284,15 +314,145 @@ const formatContributionHumanReadable = (category, action, target, data) => {
         if (!valStr) continue;
         if (valStr.length > 350) valStr = valStr.substring(0, 350) + '...';
 
-        const friendlyLabel = labelMap[key] || (key.charAt(0).toUpperCase() + key.slice(1).replace(/_/g, ' '));
+        const friendlyLabel = CONTRIB_LABEL_MAP[key] || (key.charAt(0).toUpperCase() + key.slice(1).replace(/_/g, ' '));
         lines.push(`• **${friendlyLabel}:** ${valStr}`);
     }
 
-    if (data.banner_url) {
-        lines.push(`• **Game Icon:** [View Image](${data.banner_url})`);
+    // Do not print a raw "[View Image]" link in Discord (Discord renders the image directly in embed.image)
+    if (!forDiscord && data.banner_url) {
+        lines.push('• **Game Icon:** Updated artwork attached');
     }
 
     return lines.length > 0 ? lines.join('\n') : `• **Target:** ${target || category}`;
+};
+
+// Builds a Discord ```diff``` block (Red '-' = removed/old, Green '+' = added/new) for EDIT submissions
+const buildEditDiffBlock = (existingGame, category, targetIdentifier, newData) => {
+    if (!existingGame || !newData || typeof newData !== 'object') return '';
+
+    const normVal = (v) => {
+        if (v === undefined || v === null) return '';
+        if (Array.isArray(v)) return v.map(x => String(x).trim()).filter(Boolean).join(', ');
+        return String(v).replace(/\r\n/g, '\n').replace(/\\n/g, '\n').trim();
+    };
+
+    const sanitizeDiffLine = (str) => String(str || '').replace(/```/g, "'''");
+
+    const diffLines = [];
+    const pushFieldDiff = (label, oldRaw, newRaw) => {
+        const oldStr = normVal(oldRaw);
+        const newStr = normVal(newRaw);
+        if (oldStr === newStr) return;
+
+        diffLines.push(`[${sanitizeDiffLine(label)}]`);
+
+        const isMultiLine = oldStr.includes('\n') || newStr.includes('\n');
+        if (!isMultiLine) {
+            if (oldStr) diffLines.push(`- ${sanitizeDiffLine(oldStr)}`);
+            if (newStr) diffLines.push(`+ ${sanitizeDiffLine(newStr)}`);
+            return;
+        }
+
+        // Line-by-line diff for multi-line paragraphs (e.g. Overview Text or Lore Summary)
+        const oldLines = oldStr ? oldStr.split('\n').map(l => l.trim()).filter(Boolean) : [];
+        const newLines = newStr ? newStr.split('\n').map(l => l.trim()).filter(Boolean) : [];
+        const newSet = new Set(newLines);
+        const oldSet = new Set(oldLines);
+
+        oldLines.forEach(line => {
+            if (!newSet.has(line)) diffLines.push(`- ${sanitizeDiffLine(line)}`);
+        });
+        newLines.forEach(line => {
+            if (!oldSet.has(line)) diffLines.push(`+ ${sanitizeDiffLine(line)}`);
+        });
+    };
+
+    const cat = String(category || '');
+
+    if (cat === 'Game' || cat === 'Overview') {
+        const gameFields = [
+            ['overview_text', existingGame.overview_text],
+            ['new_player_guide', existingGame.new_player_guide || existingGame.new_player_video_id],
+            ['redeem_portal_url', existingGame.redeem_portal_url],
+            ['redeem_codes_url', existingGame.redeem_codes_url],
+            ['twitter_url', existingGame.twitter_url],
+            ['trailer_id', existingGame.trailer_id],
+            ['youtube_channel_url', existingGame.youtube_channel_url],
+            ['age', existingGame.ratings?.age],
+            ['banner_url', existingGame.banner_url]
+        ];
+
+        gameFields.forEach(([key, oldVal]) => {
+            if (newData[key] !== undefined && newData[key] !== '') {
+                pushFieldDiff(CONTRIB_LABEL_MAP[key] || key, oldVal, newData[key]);
+            }
+        });
+
+        if (Array.isArray(newData.tags) && newData.tags.length > 0) {
+            pushFieldDiff('Tags', existingGame.tags || [], newData.tags);
+        } else if (newData.platform_tag) {
+            const oldPlat = (Array.isArray(existingGame.tags) ? existingGame.tags : [])
+                .find(t => t === 'PC+Mobile' || t === 'PC' || t === 'Mobile') || 'Mobile';
+            pushFieldDiff('Platform', oldPlat, newData.platform_tag);
+        }
+    } else if (cat === 'LoreNode') {
+        const nodes = Array.isArray(existingGame.story_master?.nodes) ? existingGame.story_master.nodes : [];
+        const existingNode = nodes.find(n => n.id === targetIdentifier || n.title === targetIdentifier);
+        if (existingNode) {
+            const nodeFields = [
+                ['title', existingNode.title],
+                ['eraLabel', existingNode.eraLabel],
+                ['timeOrder', existingNode.timeOrder],
+                ['parallelSlot', existingNode.parallelSlot],
+                ['characters', existingNode.characters],
+                ['summary', existingNode.summary],
+                ['url', existingNode.sourceUrl || existingNode.url]
+            ];
+            nodeFields.forEach(([key, oldVal]) => {
+                if (newData[key] !== undefined) {
+                    pushFieldDiff(CONTRIB_LABEL_MAP[key] || key, oldVal, newData[key]);
+                }
+            });
+        }
+    } else {
+        const lowerCat = cat.toLowerCase();
+        const catKey = lowerCat === 'community' ? 'communities' : (lowerCat === 'lore' ? 'lore' : `${lowerCat}s`);
+        const arr = Array.isArray(existingGame[catKey]) ? existingGame[catKey] : [];
+        const existingItem = arr.find(item =>
+            item._id?.toString() === targetIdentifier ||
+            item.title === targetIdentifier ||
+            item.name === targetIdentifier ||
+            item.code === targetIdentifier
+        );
+
+        if (existingItem) {
+            const fieldsByCat = {
+                Guide: ['title', 'url', 'category', 'targetMod'],
+                Asset: ['title', 'url', 'type'],
+                Community: ['title', 'url', 'platform'],
+                Lore: ['title', 'url', 'category'],
+                Mod: ['title', 'url', 'category', 'version', 'wiki_url'],
+                Coupon: ['code', 'rewards']
+            };
+            const keysToCheck = fieldsByCat[cat] || ['title', 'url', 'author'];
+            keysToCheck.forEach(key => {
+                if (newData[key] !== undefined) {
+                    const oldVal = key === 'title'
+                        ? (existingItem.title || existingItem.name)
+                        : (key === 'url' ? (existingItem.url || existingItem.download_url) : existingItem[key]);
+                    pushFieldDiff(CONTRIB_LABEL_MAP[key] || key, oldVal, newData[key]);
+                }
+            });
+        }
+    }
+
+    if (diffLines.length === 0) return '';
+
+    let rawDiff = diffLines.join('\n');
+    if (rawDiff.length > 2600) {
+        rawDiff = rawDiff.substring(0, 2600) + '\n... (diff truncated)';
+    }
+    return `**Changes (Old vs. New):**\n\`\`\`diff\n${rawDiff}\n\`\`\``;
 };
 
 // Ensures every game has at least the 'Mobile' platform tag if no platform tag is present
@@ -1028,89 +1188,8 @@ app.get('/api/games/:id/media', async (req, res) => {
     }
 });
 
-// --- 1. HERO ALBUM ROTATOR (IMGUR ALBUM https://imgur.com/a/J4BrppW) ---
-app.get('/api/hero-media', async (req, res) => {
-    const albumId = 'J4BrppW';
-    const cacheKey = `hero_imgur_${albumId}`;
-    const cached = getCached(cacheKey);
-    if (cached) {
-        res.setHeader('Cache-Control', 'public, s-maxage=1800, stale-while-revalidate=3600');
-        return res.json(cached);
-    }
 
-    const clientId = process.env.IMGUR_CLIENT_ID || '546c25a59c58ad7';
-    const items = [];
-    const seenUrls = new Set();
-
-    const pushMedia = (url, mimeOrExt = '') => {
-        if (!url || seenUrls.has(url)) return;
-        const cleanUrl = url.replace(/^http:\/\//i, 'https://');
-        if (seenUrls.has(cleanUrl)) return;
-        seenUrls.add(cleanUrl);
-        const isVideo = /\.(mp4|webm)(\?|$)/i.test(cleanUrl) || /video/i.test(mimeOrExt);
-        items.push({ url: cleanUrl, type: isVideo ? 'video' : 'image' });
-    };
-
-    try {
-        // Primary: Imgur Post v1 Album API
-        const v1Res = await axios.get(`https://api.imgur.com/post/v1/albums/${albumId}?client_id=${clientId}&include=media`, {
-            headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)' },
-            timeout: 4000
-        });
-        const mediaList = Array.isArray(v1Res.data?.media) ? v1Res.data.media : [];
-        mediaList.forEach(m => {
-            if (m.url) pushMedia(m.url, m.mime_type || m.ext || '');
-            else if (m.id && m.ext) pushMedia(`https://i.imgur.com/${m.id}.${m.ext}`, m.mime_type || m.ext);
-        });
-    } catch (e) {}
-
-    // Fallback 1: Imgur v3 Album Images API
-    if (items.length === 0) {
-        try {
-            const v3Res = await axios.get(`https://api.imgur.com/3/album/${albumId}/images`, {
-                headers: {
-                    'Authorization': `Client-ID ${clientId}`,
-                    'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)'
-                },
-                timeout: 4000
-            });
-            const v3List = Array.isArray(v3Res.data?.data) ? v3Res.data.data : [];
-            v3List.forEach(m => {
-                if (m.mp4 && m.animated) pushMedia(m.mp4, 'video/mp4');
-                else if (m.link) pushMedia(m.link, m.type || '');
-            });
-        } catch (e) {}
-    }
-
-    // Fallback 2: Scrape Album HTML Embed JSON
-    if (items.length === 0) {
-        try {
-            const pageRes = await axios.get(`https://imgur.com/a/${albumId}`, {
-                headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)' },
-                timeout: 4000
-            });
-            const html = String(pageRes.data || '');
-            const matches = [...html.matchAll(/https:\\?\/\\?\/i\.imgur\.com\\?\/([a-zA-Z0-9]{5,10}\.(?:gif|png|jpe?g|webp|mp4))/gi)];
-            matches.forEach(m => {
-                const file = m[1];
-                if (!/^(?:favicon|logo)/i.test(file)) {
-                    pushMedia(`https://i.imgur.com/${file}`, file);
-                }
-            });
-        } catch (e) {}
-    }
-
-    const payload = {
-        albumUrl: `https://imgur.com/a/${albumId}`,
-        items
-    };
-
-    if (items.length > 0) setCached(cacheKey, payload, 1800);
-    res.setHeader('Cache-Control', 'public, s-maxage=1800, stale-while-revalidate=3600');
-    res.json(payload);
-});
-
-// --- 2. LIVE GAME EVENTS & PATCH NOTES ENDPOINT (APPLE IN-APP EVENTS + STEAM EVENTS) ---
+// --- 1. LIVE GAME EVENTS & PATCH NOTES ENDPOINT (APPLE IN-APP EVENTS + STEAM EVENTS) ---
 const extractAppleInAppEvents = (html, trackId) => {
     const events = [];
     if (!html) return events;
@@ -1379,7 +1458,7 @@ app.get('/api/games/:id/updates', async (req, res) => {
     }
 });
 
-// --- 3. PER-GAME LIVE STORE ICON LOOKUP (FOR MANUAL ICON REFRESH SUGGESTIONS) ---
+// --- 2. PER-GAME LIVE STORE ICON LOOKUP (FOR MANUAL ICON REFRESH SUGGESTIONS) ---
 app.get('/api/games/:id/icon-lookup', async (req, res) => {
     try {
         const gameId = decodeURIComponent(req.params.id).trim();
@@ -1600,21 +1679,23 @@ app.post('/api/contribute', async (req, res) => {
 
     try {
         const decoded = jwt.verify(sessionToken, process.env.JWT_SECRET);
-        const user = await User.findById(decoded.userId).select('discordId username isBanned lastActionTimestamp');
-        
+        const user = await User.collection.findOne(
+            { _id: new mongoose.Types.ObjectId(decoded.userId) },
+            { projection: { discordId: 1, username: 1, avatar: 1, customAvatar: 1, isBanned: 1, bannedIps: 1, lastActionTimestamp: 1 } }
+        );
         if (!user) return res.status(401).json({ error: "User not found." });
-        
+
         const clientIp = getClientIp(req);
-        await User.collection.updateOne({ _id: user._id }, { $set: { lastIp: clientIp } });
         if (await checkUserOrIpBanned(user, clientIp)) {
             return res.status(403).json({ error: "Your account or IP address has been restricted from contributing." });
         }
 
         // Anti-Spam / Queue Flood Protection (Bypassed only for ADMIN_DISCORD_IDS)
         const now = Date.now();
+        const lastActionMs = user.lastActionTimestamp ? new Date(user.lastActionTimestamp).getTime() : 0;
         if (!isStaffExempt(user.discordId)) {
-            if (user.lastActionTimestamp && (now - user.lastActionTimestamp.getTime()) < CONTRIBUTION_LIMITS.COOLDOWN_MS) {
-                const secsLeft = Math.ceil((CONTRIBUTION_LIMITS.COOLDOWN_MS - (now - user.lastActionTimestamp.getTime())) / 1000);
+            if (lastActionMs && (now - lastActionMs) < CONTRIBUTION_LIMITS.COOLDOWN_MS) {
+                const secsLeft = Math.ceil((CONTRIBUTION_LIMITS.COOLDOWN_MS - (now - lastActionMs)) / 1000);
                 return res.status(429).json({ error: `Please wait ${secsLeft}s before submitting another suggestion.` });
             }
 
@@ -1643,7 +1724,11 @@ app.post('/api/contribute', async (req, res) => {
             }
         }
 
-        user.lastActionTimestamp = new Date();
+        await User.collection.updateOne(
+            { _id: user._id },
+            { $set: { lastIp: clientIp, lastActionTimestamp: new Date() } }
+        );
+
         await user.save();
 
        // Recursive sanitization to strip script tags and prevent NoSQL operators
@@ -1685,21 +1770,44 @@ app.post('/api/contribute', async (req, res) => {
         });
         await newContribution.save({ validateBeforeSave: false });
 
-        // 2. Send a clean, human-readable summary to Discord (no raw JSON dump)
-        const readableSummary = formatContributionHumanReadable(itemCategory, actionType, targetIdentifier, data);
+        // 2. Build diff (for EDITs), top-right submitter avatar thumbnail, and directly rendered image preview
         const actionLabels = { CREATE: 'Add New', EDIT: 'Update', DELETE: 'Remove / Report Expired' };
         const friendlyAction = actionLabels[actionType] || actionType;
-        // show pfp req if applicable
         const isAvatarSubmission = itemCategory === 'ProfileAvatar' && data && /^https:\/\//i.test(data.customAvatar || '');
+
+        let existingGame = null;
+        if (gameId && gameId !== 'profile' && (actionType === 'EDIT' || actionType === 'DELETE')) {
+            existingGame = await Game.collection.findOne({ id: gameId });
+        }
+
+        const diffSection = (actionType === 'EDIT' && !isAvatarSubmission && existingGame)
+            ? buildEditDiffBlock(existingGame, itemCategory, targetIdentifier, data)
+            : '';
+
+        const noteLine = data?.commitMessage ? `• **Contributor Note:** ${data.commitMessage}` : '';
+        const bodyDetails = diffSection
+            ? [diffSection, noteLine].filter(Boolean).join('\n\n')
+            : formatContributionHumanReadable(itemCategory, actionType, targetIdentifier, data, { forDiscord: true });
+
+        const submitterAvatarUrl = resolveUserDiscordAvatarUrl(user);
+        const renderedImageUrl = isAvatarSubmission
+            ? resolveAbsoluteHttpsUrl(data.customAvatar)
+            : resolveAbsoluteHttpsUrl(data?.banner_url);
+
+        let embedDescription = `**Submitted by:** ${user.username} (${user.discordId})\n**Target:** ${targetIdentifier || 'New Entry'}\n\n${bodyDetails}`;
+        if (embedDescription.length > 4000) {
+            embedDescription = embedDescription.substring(0, 3990) + '\n...';
+        }
 
         const discordPayload = {
             embeds: [{
                 title: isAvatarSubmission
                     ? `🖼️ Custom Profile Picture Request — ${user.username}`
                     : `📬 ${friendlyAction} ${itemCategory} — ${gameId || 'General'}`,
-                description: `**Submitted by:** ${user.username} (${user.discordId})\n**Target:** ${targetIdentifier || 'New Entry'}\n\n${readableSummary}`,
-                color: isAvatarSubmission ? 0xFFD147 : 0x7A6BB5,
-                ...(isAvatarSubmission ? { image: { url: data.customAvatar } } : {})
+                description: embedDescription,
+                color: isAvatarSubmission ? 0xFFD147 : (actionType === 'EDIT' ? 0xF6C85F : (actionType === 'DELETE' ? 0xE85D96 : 0x5CD69A)),
+                thumbnail: { url: submitterAvatarUrl },
+                ...(renderedImageUrl ? { image: { url: renderedImageUrl } } : {})
             }],
             components: [{
                 type: 1,
@@ -2112,43 +2220,66 @@ app.post('/api/upload-image', async (req, res) => {
     }
 });
 
+// Helper: Appends a mailbox entry directly in MongoDB so parentId/parentType are never stripped by Mongoose
+const pushUserMailboxEntry = async (filter, entry) => {
+    const doc = {
+        _id: new mongoose.Types.ObjectId(),
+        date: new Date(),
+        read: false,
+        ...entry
+    };
+    await User.collection.updateOne(filter, { $push: { mailbox: doc } });
+    return doc;
+};
+
 app.get('/api/mailbox', async (req, res) => {
     const token = req.cookies.nurture_session;
     if (!token) return res.status(401).json({ error: "Unauthorized" });
 
     try {
-        const decoded = jwt.verify(token, process.env.JWT_SECRET);
-        const user = await User.findById(decoded.userId).select('mailbox discordId');
-        const contributions = await Contribution.find({ submitterDiscordId: user.discordId }).lean();
-        
-        let allItems = user.mailbox.map(m => ({
-            id: m._id,
+        const decoded = jwt.verify(token, process.env.JWT_SECRET, { algorithms: ['HS256'] });
+        const user = await User.collection.findOne(
+            { _id: new mongoose.Types.ObjectId(decoded.userId) },
+            { projection: { mailbox: 1, discordId: 1 } }
+        );
+        if (!user) return res.status(401).json({ error: "Unauthorized" });
+
+        const contributions = await Contribution.collection.find({ submitterDiscordId: user.discordId }).toArray();
+
+        let allItems = (Array.isArray(user.mailbox) ? user.mailbox : []).map(m => ({
+            id: String(m._id),
+            parentId: m.parentId ? String(m.parentId) : null,
+            parentType: m.parentType || null,
             direction: m.direction,
             subject: m.subject,
             content: m.content,
             adminUsername: m.adminUsername,
             adminAvatar: m.adminAvatar,
             date: m.date || new Date(),
-            read: m.read || false
+            read: Boolean(m.read)
         }));
 
-        // Dynamically inject all outgoing contributions into the mailbox view in human-readable format
-        const actionLabels = { CREATE: 'Added', EDIT: 'Edited', DELETE: 'Reported Expired' };
+        const actionLabels = { CREATE: 'Added', EDIT: 'Edited', DELETE: 'Removed / Reported' };
         contributions.forEach(c => {
             const cleanSummary = formatContributionHumanReadable(c.itemCategory, c.actionType, c.targetIdentifier, c.data)
-                .replace(/\*\*/g, ''); // Strip markdown asterisks for plain-text mailbox rendering
+                .replace(/\*\*/g, '');
 
             allItems.push({
-                id: c._id,
+                id: String(c._id),
+                parentId: null,
+                parentType: 'CONTRIBUTION_ROOT',
                 direction: 'OUTBOUND_CONTRIBUTION',
-                subject: `${actionLabels[c.actionType] || 'Suggested'} ${c.itemCategory} for ${c.gameId || 'Nurture'}`,
+                category: c.itemCategory || 'Contribution',
+                gameId: c.gameId || '',
+                subject: `${actionLabels[c.actionType] || 'Suggested'} ${c.itemCategory}${c.gameId && c.gameId !== 'profile' ? ` — ${c.gameId}` : ''}`,
                 content: cleanSummary,
                 status: c.status || 'pending',
-                date: c.createdAt || c._id.getTimestamp(),
+                date: c.submittedAt || c.createdAt || (c._id && typeof c._id.getTimestamp === 'function' ? c._id.getTimestamp() : new Date()),
                 read: true
             });
         });
 
+        res.setHeader('Cache-Control', 'private, no-cache, no-store');
         res.json(allItems.sort((a, b) => new Date(b.date) - new Date(a.date)));
     } catch (err) {
         res.status(500).json({ error: "Failed to fetch mailbox" });
@@ -2160,8 +2291,12 @@ app.post('/api/mailbox/send', async (req, res) => {
     if (!sessionToken) return res.status(401).json({ error: "Unauthorized" });
 
     try {
-        const decoded = jwt.verify(sessionToken, process.env.JWT_SECRET);
-        const user = await User.findById(decoded.userId);
+        const decoded = jwt.verify(sessionToken, process.env.JWT_SECRET, { algorithms: ['HS256'] });
+        const user = await User.collection.findOne(
+            { _id: new mongoose.Types.ObjectId(decoded.userId) },
+            { projection: { username: 1, discordId: 1, avatar: 1, customAvatar: 1, isBanned: 1, bannedIps: 1 } }
+        );
+        if (!user) return res.status(401).json({ error: "User not found." });
 
         const clientIp = getClientIp(req);
         await User.collection.updateOne({ _id: user._id }, { $set: { lastIp: clientIp } });
@@ -2169,33 +2304,38 @@ app.post('/api/mailbox/send', async (req, res) => {
             return res.status(403).json({ error: "Your account or IP address has been restricted from messaging." });
         }
 
-        let { subject, content } = req.body;
-        
-        // Strict Type & Length Enforcement
+        let { subject, content, parentId } = req.body;
         if (!content || typeof content !== 'string') return res.status(400).json({ error: "Invalid message content." });
-        
-        content = content.substring(0, 2000); // Max Discord embed limit
-        subject = (subject || 'User Inquiry').substring(0, 100);
 
-        // 1. Push to user's local mailbox as OUTBOUND
-        user.mailbox.push({
+        content = content.trim().substring(0, 2000);
+        if (!content) return res.status(400).json({ error: "Message content cannot be blank." });
+        subject = (subject || 'User Inquiry').trim().substring(0, 100);
+
+        const cleanParentId = (parentId && /^[a-f\d]{24}$/i.test(String(parentId))) ? String(parentId) : null;
+
+        // 1. Save outbound message (or follow-up reply inside an existing thread)
+        const savedEntry = await pushUserMailboxEntry({ _id: user._id }, {
             direction: 'OUTBOUND',
-            subject: subject || 'User Inquiry',
+            parentId: cleanParentId,
+            parentType: cleanParentId ? 'MAIL' : null,
+            subject,
             content,
-            date: new Date()
+            read: true
         });
-        await user.save();
+
+        const threadRootId = cleanParentId || String(savedEntry._id);
 
         const discordPayload = {
             embeds: [{
-                title: `📩 Mail from User: ${user.username} (${user.discordId})`,
+                title: `${cleanParentId ? '↩️ Thread Reply' : '📩 Mail'} from User: ${user.username} (${user.discordId})`,
                 description: `**Subject:** ${subject}\n\n${content}`,
-                color: 0x5865F2
+                color: 0x5865F2,
+                thumbnail: { url: resolveUserDiscordAvatarUrl(user) }
             }],
             components: [{
                 type: 1,
                 components: [
-                    { type: 2, style: 1, label: "Reply to User", custom_id: `replymail_${user._id}` }
+                    { type: 2, style: 1, label: "Reply to User", custom_id: `replymail_${user._id}_${threadRootId}` }
                 ]
             }]
         };
@@ -2204,7 +2344,7 @@ app.post('/api/mailbox/send', async (req, res) => {
             headers: { 'Authorization': `Bot ${process.env.DISCORD_BOT_TOKEN}`, 'Content-Type': 'application/json' }
         });
 
-        res.json({ success: true, mailbox: user.mailbox });
+        res.json({ success: true, messageId: String(savedEntry._id), threadId: threadRootId });
     } catch (err) {
         console.error("Mailbox send error:", err);
         res.status(500).json({ error: "Failed to send message" });
@@ -2217,20 +2357,27 @@ app.post('/api/mailbox/mark-read', async (req, res) => {
 
     try {
         const decoded = jwt.verify(token, process.env.JWT_SECRET, { algorithms: ['HS256'] });
-        const user = await User.findById(decoded.userId);
+        const userObjectId = new mongoose.Types.ObjectId(decoded.userId);
         const { messageIds } = req.body;
-        
-        if (messageIds && messageIds.length > 0) {
-            user.mailbox.forEach(m => {
-                if (messageIds.includes(m._id.toString())) m.read = true;
-            });
+
+        if (Array.isArray(messageIds) && messageIds.length > 0) {
+            const objIds = messageIds
+                .filter(id => /^[a-f\d]{24}$/i.test(String(id)))
+                .map(id => new mongoose.Types.ObjectId(String(id)));
+            if (objIds.length > 0) {
+                await User.collection.updateOne(
+                    { _id: userObjectId },
+                    { $set: { 'mailbox.$[elem].read': true } },
+                    { arrayFilters: [{ 'elem._id': { $in: objIds } }] }
+                );
+            }
         } else {
-            // If array is empty, mark all as read
-            user.mailbox.forEach(m => m.read = true);
+            await User.collection.updateOne(
+                { _id: userObjectId },
+                { $set: { 'mailbox.$[].read': true } }
+            );
         }
-        
-        user.markModified('mailbox');
-        await user.save();
+
         res.json({ success: true });
     } catch (err) {
         res.status(500).json({ error: "Failed to update mailbox" });
@@ -2335,14 +2482,14 @@ app.post('/api/interactions', verifyKeyMiddleware(process.env.DISCORD_PUBLIC_KEY
 
     if (interaction.type === InteractionType.MESSAGE_COMPONENT) {
         const customId = interaction.data.custom_id;
-        const [action, targetId] = customId.split('_');
+        const [action, targetId, threadRootId] = customId.split('_');
 
         try {
             if (action === 'replymail') {
                 return res.send({
                     type: InteractionResponseType.MODAL,
                     data: {
-                        custom_id: `modal_replymail_${targetId}`,
+                        custom_id: threadRootId ? `modal_replymail_${targetId}_${threadRootId}` : `modal_replymail_${targetId}`,
                         title: "Reply to User",
                         components: [{ type: 1, components: [{ type: 4, custom_id: "reply_text", label: "Message:", style: 2, min_length: 1, max_length: 2000, required: true }] }]
                     }
@@ -2385,15 +2532,15 @@ app.post('/api/interactions', verifyKeyMiddleware(process.env.DISCORD_PUBLIC_KEY
                         }
                     }
                     if (user) {
-                        user.mailbox.push({
+                        await pushUserMailboxEntry({ _id: user._id }, {
                             direction: 'INBOUND',
+                            parentId: String(contribution._id),
+                            parentType: 'CONTRIBUTION',
                             subject: 'Profile Picture Approved!',
                             content: 'Your custom profile picture has been approved and is now live across Nurture.',
                             adminUsername: interaction.member.user.username,
-                            adminAvatar: adminAvatar,
-                            date: new Date()
+                            adminAvatar: adminAvatar
                         });
-                        await user.save();
                     }
                     return res.send({
                         type: InteractionResponseType.UPDATE_MESSAGE,
@@ -2529,15 +2676,16 @@ app.post('/api/interactions', verifyKeyMiddleware(process.env.DISCORD_PUBLIC_KEY
                             user.markModified('gamePoints');
                         }
                     }
-                    user.mailbox.push({
-                        direction: 'INBOUND',
-                        subject: `Contribution Approved! (+${ptsEarned} pt${ptsEarned !== 1 ? 's' : ''})`,
-                        content: `Your submission for ${contribution.itemCategory} was approved!`,
-                        adminUsername: interaction.member.user.username,
-                        adminAvatar: adminAvatar,
-                        date: new Date()
-                    });
                     await user.save();
+                    await pushUserMailboxEntry({ _id: user._id }, {
+                        direction: 'INBOUND',
+                        parentId: String(contribution._id),
+                        parentType: 'CONTRIBUTION',
+                        subject: `Approved (+${ptsEarned} pt${ptsEarned !== 1 ? 's' : ''})`,
+                        content: `Your ${contribution.itemCategory} submission was approved!`,
+                        adminUsername: interaction.member.user.username,
+                        adminAvatar: adminAvatar
+                    });
                 }
                 // Send notification live to user
                 broadcastLiveEvent('game_updated', { gameId: contribution.gameId, discordId: contribution.submitterDiscordId });
@@ -2547,15 +2695,15 @@ app.post('/api/interactions', verifyKeyMiddleware(process.env.DISCORD_PUBLIC_KEY
             if (action === 'deny') {
                 await Contribution.updateOne({ _id: contribution._id }, { $set: { status: 'rejected' } });
                 if (user) {
-                    user.mailbox.push({
+                    await pushUserMailboxEntry({ _id: user._id }, {
                         direction: 'INBOUND',
-                        subject: 'Contribution Denied',
-                        content: `Your submission for ${contribution.itemCategory} was reviewed and rejected.`,
+                        parentId: String(contribution._id),
+                        parentType: 'CONTRIBUTION',
+                        subject: 'Submission Denied',
+                        content: `Your ${contribution.itemCategory} submission was reviewed and rejected.`,
                         adminUsername: interaction.member.user.username,
-                        adminAvatar: adminAvatar,
-                        date: new Date()
+                        adminAvatar: adminAvatar
                     });
-                    await user.save();
                 }
                 return res.send({ type: InteractionResponseType.UPDATE_MESSAGE, data: { content: `❌ **Denied by <@${interaction.member.user.id}>**`, components: [] } });
             }
@@ -2585,20 +2733,28 @@ app.post('/api/interactions', verifyKeyMiddleware(process.env.DISCORD_PUBLIC_KEY
         const customId = interaction.data.custom_id;
         
         if (customId.startsWith('modal_replymail_')) {
-            const userId = customId.split('_')[2];
+            const parts = customId.split('_');
+            const userId = parts[2];
+            const parentMailId = parts[3] || null;
             const replyText = interaction.data.components[0].components[0].value;
-            const user = await User.findById(userId);
+            const user = await User.collection.findOne(
+                { _id: new mongoose.Types.ObjectId(userId) },
+                { projection: { _id: 1, discordId: 1 } }
+            );
             if (user) {
-                user.mailbox.push({
+                const adminAv = interaction.member.user.avatar
+                    ? `https://cdn.discordapp.com/avatars/${interaction.member.user.id}/${interaction.member.user.avatar}.webp`
+                    : 'https://cdn.discordapp.com/embed/avatars/0.webp';
+                await pushUserMailboxEntry({ _id: user._id }, {
                     direction: 'INBOUND',
-                    subject: 'Message from Admin',
+                    parentId: parentMailId,
+                    parentType: parentMailId ? 'MAIL' : null,
+                    subject: 'Staff Reply',
                     content: replyText,
                     adminUsername: interaction.member.user.username,
-                    adminAvatar: interaction.member.user.avatar ? `https://cdn.discordapp.com/avatars/${interaction.member.user.id}/${interaction.member.user.avatar}.webp` : 'https://cdn.discordapp.com/embed/avatars/0.webp',
-                    date: new Date()
+                    adminAvatar: adminAv
                 });
                 broadcastLiveEvent('mail_updated', { discordId: user.discordId });
-                await user.save();
             }
             return res.send({ type: InteractionResponseType.UPDATE_MESSAGE, data: { content: `✅ **Replied by <@${interaction.member.user.id}>:**\n> ${replyText.split('\n').join('\n> ')}`, components: [] } });
         }
@@ -2724,15 +2880,16 @@ app.post('/api/interactions', verifyKeyMiddleware(process.env.DISCORD_PUBLIC_KEY
                             user.markModified('gamePoints');
                         }
                     }
-                    user.mailbox.push({
-                        direction: 'INBOUND',
-                        subject: `Contribution Approved! (+${ptsEarned} pt${ptsEarned !== 1 ? 's' : ''})`,
-                        content: `Your submission for ${contribution.itemCategory} was approved!`,
-                        adminUsername: interaction.member.user.username,
-                        adminAvatar: adminAvatar,
-                        date: new Date()
-                    });
                     await user.save();
+                    await pushUserMailboxEntry({ _id: user._id }, {
+                        direction: 'INBOUND',
+                        parentId: String(contribution._id),
+                        parentType: 'CONTRIBUTION',
+                        subject: `Approved (+${ptsEarned} pt${ptsEarned !== 1 ? 's' : ''})`,
+                        content: `Your ${contribution.itemCategory} submission was approved!`,
+                        adminUsername: interaction.member.user.username,
+                        adminAvatar: adminAvatar
+                    });
                 }
 
                 broadcastLiveEvent('game_updated', { gameId: contribution.gameId, discordId: contribution.submitterDiscordId });
